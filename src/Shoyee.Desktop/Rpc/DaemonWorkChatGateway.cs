@@ -46,12 +46,34 @@ public sealed class DaemonWorkChatGateway : IWorkChatGateway
             cancellationToken);
 
     /// <inheritdoc />
-    public Task<SessionDetail> CreateSessionAsync(
+    public async Task<SessionDetail> CreateSessionAsync(
         string? title = null,
         CancellationToken cancellationToken = default)
-        => _connection.CallWorkAsync<SessionDetail>(
-            RpcMethods.SessionCreate,
-            new SessionCreateRequest(Mode.Work, Title: title),
+        => await _connection.CallWorkAsync<SessionDetail>(
+                RpcMethods.SessionCreate,
+                new SessionCreateRequest(Mode.Work, Title: title),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public Task DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+        => _connection.CallWorkAsync<JsonElement>(
+            RpcMethods.SessionDelete,
+            new SessionIdRequest(sessionId),
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+        => _connection.CallWorkAsync<JsonElement>(
+            RpcMethods.SessionPin,
+            new SessionPinRequest(sessionId, pinned),
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+        => _connection.CallWorkAsync<JsonElement>(
+            RpcMethods.SessionFavorite,
+            new SessionFavoriteRequest(sessionId, favorite),
             cancellationToken);
 
     /// <inheritdoc />

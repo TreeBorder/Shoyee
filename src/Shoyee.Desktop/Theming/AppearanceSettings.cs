@@ -23,6 +23,7 @@ namespace Shoyee.Desktop.Theming;
 /// <param name="VisionModel">旧版视觉模型档位；只用于迁移早期 <c>desktop.json</c>。</param>
 /// <param name="WideBubbles">气泡是否平铺（false = 当前窄气泡）。</param>
 /// <param name="PreviewCommand">预览命令模板；<c>{path}</c> 替换成文件绝对路径，空 = 平台默认（macOS Quick Look，其它系统默认程序）。</param>
+/// <param name="PortraitPath">角色立绘文件（透明 PNG）；空 = 随包默认立绘。</param>
 /// <param name="SettingsVersion">设置文件版本，用来迁移旧默认值。</param>
 public sealed record AppearanceSettings(
     ThemeMode Theme = ThemeMode.Dark,
@@ -45,4 +46,5 @@ public sealed record AppearanceSettings(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelProfileSettings? VisionModel = null,
     bool WideBubbles = false,
     string PreviewCommand = "",
+    string? PortraitPath = null,
     int SettingsVersion = 0);

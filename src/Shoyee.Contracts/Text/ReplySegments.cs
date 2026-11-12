@@ -4,9 +4,12 @@ using System.Text.RegularExpressions;
 namespace Shoyee.Contracts.Text;
 
 /// <summary>
-/// RP 正文按「单个换行」切段：模型里一个换行就是一条消息（气泡）。
-/// 代码块内部不切——围栏标记和代码行保持在同一段里，避免把代码拆成几条消息。
-/// <c>&lt;br/&gt;</c> 与换行等价；空行不产生空消息。
+/// RP 正文按「空行（双换行）」切段：一个空行 = 一条消息（气泡）。
+///
+/// <c>&lt;br/&gt;</c> 先换成换行，所以正文里单个 <c>&lt;br/&gt;</c> 仍是同一气泡内的换行，
+/// 两个连续 <c>&lt;br/&gt;</c>（或空行）才分泡。**单换行不再分泡**——Markdown 表格、
+/// 列表、代码段必须留在同一气泡里才渲染得出来。
+/// 代码块内部不切；空行不产生空消息。
 /// </summary>
 public static partial class ReplySegments
 {
@@ -37,7 +40,6 @@ public static partial class ReplySegments
                 if (stripped.StartsWith("```", StringComparison.Ordinal))
                 {
                     inFence = false;
-                    Flush(current, segments);
                 }
 
                 continue;
@@ -45,14 +47,19 @@ public static partial class ReplySegments
 
             if (stripped.StartsWith("```", StringComparison.Ordinal))
             {
-                Flush(current, segments);
                 Append(current, line);
                 inFence = true;
                 continue;
             }
 
+            // 空行才是分段点；单换行留在同一段里
+            if (line.Trim().Length == 0)
+            {
+                Flush(current, segments);
+                continue;
+            }
+
             Append(current, line);
-            Flush(current, segments);
         }
 
         Flush(current, segments);

@@ -48,8 +48,10 @@ cat > "$AGENTS/com.shoyee.daemon.plist" <<PLIST
   <!-- 正常退出（退出码 0，含菜单栏「停止 daemon」）不重启；崩溃/信号才拉起 -->
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>30</integer>
-  <key>StandardOutPath</key><string>$LOG_DIR/daemon.log</string>
-  <key>StandardErrorPath</key><string>$LOG_DIR/daemon.log</string>
+  <!-- launchd 自己的 stdout 只收 daemon 接管日志前的输出（配置错误、启动即崩），
+       正常日志由 Serilog 按天写 logs/daemon-yyyyMMdd.log -->
+  <key>StandardOutPath</key><string>$LOG_DIR/launchd.log</string>
+  <key>StandardErrorPath</key><string>$LOG_DIR/launchd.log</string>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>$PATH_VALUE</string></dict>
 </dict>
@@ -72,5 +74,6 @@ launchctl bootstrap "gui/$(id -u)" "$AGENTS/com.shoyee.daemon.plist"
 echo "已安装 LaunchAgent："
 echo "  daemon  com.shoyee.daemon → $DAEMON（工作区 $WORKSPACE）"
 echo "  菜单栏由 daemon 启动时拉起；桌面端从菜单栏打开"
-echo "日志：$LOG_DIR/daemon.log"
+echo "日志：$LOG_DIR/daemon-yyyyMMdd.log（按天滚动，保留 3 天）"
+echo "launchd 自身输出：$LOG_DIR/launchd.log（仅启动前/崩溃时）"
 echo "查看：launchctl list | grep com.shoyee"

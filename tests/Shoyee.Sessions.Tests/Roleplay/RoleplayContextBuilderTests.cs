@@ -97,7 +97,11 @@ public sealed class RoleplayContextBuilderTests : IDisposable
         {
             var rounds = new FakeRoundRepository(Round(1, Lane, "问", "答"));
             var builder = new RoleplayContextBuilder(
-                new PersonaFiles(emptyRoot), rounds, new FakeSummaryRepository(), new FakeLaneRepository());
+                new PersonaFiles(emptyRoot),
+                rounds,
+                new FakeSummaryRepository(),
+                new FakeLaneRepository(),
+                new FakeSessionRepository());
 
             var context = await builder.BuildAsync(Lane, "只有输入", DateTimeOffset.Now);
 
@@ -151,8 +155,9 @@ public sealed class RoleplayContextBuilderTests : IDisposable
 
     private RoleplayContextBuilder CreateBuilder(
         IRoundRepository rounds,
-        ISummaryRepository summaries)
-        => new(new PersonaFiles(_root), rounds, summaries, new FakeLaneRepository());
+        ISummaryRepository summaries,
+        ISessionRepository? sessions = null)
+        => new(new PersonaFiles(_root), rounds, summaries, new FakeLaneRepository(), sessions ?? new FakeSessionRepository());
 
     private static RoundRecord Round(int roundNo, string laneId, string question, string answer) => new(
         roundNo,
@@ -216,6 +221,103 @@ public sealed class RoleplayContextBuilderTests : IDisposable
             => throw new NotSupportedException();
 
         public Task<DateTimeOffset?> GetLastInteractionAsync(CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task BuildAsync_IncludesTodayAndYesterdayWorkSessions()
+    {
+        var now = new DateTimeOffset(2026, 11, 6, 9, 0, 0, TimeSpan.FromHours(8));
+        var sessions = new FakeSessionRepository(
+            // 昨天建的会话今天还在活跃：列表按创建时间算，仍应显示「昨天」
+            WorkSession("昨天下午的会话", now.AddDays(-1).AddHours(-2), lastActiveAt: now),
+            WorkSession("今天早上的会话", now.AddMinutes(-30)),
+            WorkSession("前天的会话", now.AddDays(-2)));
+
+        var builder = CreateBuilder(new FakeRoundRepository(), new FakeSummaryRepository(), sessions);
+
+        var context = await builder.BuildAsync(Lane, "在吗", now);
+
+        var workLog = Assert.Single(context.Messages, m =>
+            m.Role == ChatRole.System && m.Text!.Contains("<WorkLog>", StringComparison.Ordinal));
+        Assert.Contains("昨天 07:00 昨天下午的会话", workLog.Text!, StringComparison.Ordinal);
+        Assert.Contains("今天 08:30 今天早上的会话", workLog.Text!, StringComparison.Ordinal);
+        Assert.DoesNotContain("前天的会话", workLog.Text!, StringComparison.Ordinal);
+        // 清单只是背景：必须明确禁止逐条复述，否则模型会每轮念一遍「你今天做了 X、Y、Z」
+        Assert.Contains("不要逐条复述", workLog.Text!, StringComparison.Ordinal);
+    }
+
+    private static SessionRecord WorkSession(
+        string title,
+        DateTimeOffset createdAt,
+        DateTimeOffset? lastActiveAt = null) => new(
+        "ses_" + title,
+        Mode.Work,
+        LaneChannel.Desktop,
+        null,
+        "desktop:work:" + title,
+        title,
+        null,
+        createdAt,
+        lastActiveAt ?? createdAt,
+        Archived: false);
+
+    private sealed class FakeSessionRepository(params SessionRecord[] sessions) : ISessionRepository
+    {
+        public Task<IReadOnlyList<SessionRecord>> ListAsync(
+            Mode? mode = null,
+            string? laneId = null,
+            bool includeArchived = false,
+            int limit = 50,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<SessionRecord>>(
+                sessions
+                    .Where(s => mode is null || s.Mode == mode)
+                    .Where(s => includeArchived || !s.Archived)
+                    .Take(limit)
+                    .ToList());
+
+        public Task<SessionRecord?> GetAsync(string sessionId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<SessionRecord?> FindActiveAsync(string laneId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SessionRecord>> ListPageAsync(
+            Mode? mode,
+            string? laneId,
+            bool includeArchived,
+            DateTimeOffset? beforeLastActiveAt,
+            string? beforeId,
+            int limit,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<SessionRecord> CreateAsync(SessionRecord session, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task RenameAsync(string sessionId, string title, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task ArchiveAsync(string sessionId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task TouchAsync(string sessionId, DateTimeOffset at, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task SetActiveForLaneAsync(
+            string laneId,
+            string sessionId,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
     }
 

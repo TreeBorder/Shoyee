@@ -90,6 +90,87 @@ public sealed class ChannelApprovalRouterTests
         Assert.Empty(sender.Texts);
     }
 
+    [Fact]
+    public async Task Request_StopsTyping_BeforePrompt()
+    {
+        var channel = new RecordingTypingChannel(Lane);
+        using var typing = new TypingIndicator(
+            [channel],
+            NullLogger<TypingIndicator>.Instance,
+            TimeSpan.FromSeconds(5));
+        var approvals = new StubApprovalConsole();
+        approvals.Pending.Add(Request("apv_1", "terminal", "rm -rf /tmp/x"));
+        var router = CreateRouter(approvals, LaneRecord(Lane, Target), typing);
+
+        typing.Start(Lane, Target);
+        await Task.Delay(20);
+        await router.PublishAsync(RpcEvents.ApprovalRequest, approvals.Pending[0]);
+
+        Assert.Equal(1, channel.StopCount);
+    }
+
+    [Fact]
+    public async Task Resolved_WithNoPending_ResumesTyping()
+    {
+        var channel = new RecordingTypingChannel(Lane);
+        using var typing = new TypingIndicator(
+            [channel],
+            NullLogger<TypingIndicator>.Instance,
+            TimeSpan.FromSeconds(5));
+        var approvals = new StubApprovalConsole();
+        var router = CreateRouter(approvals, LaneRecord(Lane, Target), typing);
+
+        await router.PublishAsync(
+            RpcEvents.ApprovalResolved,
+            new ApprovalResolvedDto("apv_1", ApprovalDecision.Approved, DateTimeOffset.UnixEpoch, Session, Lane));
+
+        Assert.Equal(1, channel.StartCount);
+        await typing.StopAsync(Lane, Target);
+    }
+
+    [Fact]
+    public async Task Resolved_WithPendingLeft_DoesNotResumeTyping()
+    {
+        var channel = new RecordingTypingChannel(Lane);
+        using var typing = new TypingIndicator(
+            [channel],
+            NullLogger<TypingIndicator>.Instance,
+            TimeSpan.FromSeconds(5));
+        var approvals = new StubApprovalConsole();
+        approvals.Pending.Add(Request("apv_2", "terminal", "ls"));
+        var router = CreateRouter(approvals, LaneRecord(Lane, Target), typing);
+
+        await router.PublishAsync(
+            RpcEvents.ApprovalResolved,
+            new ApprovalResolvedDto("apv_1", ApprovalDecision.Approved, DateTimeOffset.UnixEpoch, Session, Lane));
+
+        Assert.Equal(0, channel.StartCount);
+    }
+
+    private static ChannelApprovalRouter CreateRouter(
+        StubApprovalConsole approvals,
+        LaneRecord? lane,
+        TypingIndicator typing)
+    {
+        var lanes = new InMemoryLaneRepository();
+        if (lane is not null)
+        {
+            lanes.Seed(lane);
+        }
+
+        var sender = new RecordingSender(Lane);
+        var delivery = new ReliableDelivery(
+            [sender],
+            new InMemoryDeliveryRepository(),
+            clock: new FixedClock(DateTimeOffset.UnixEpoch));
+        return new ChannelApprovalRouter(
+            delivery,
+            lanes,
+            new SingleServiceProvider(approvals),
+            typing,
+            NullLogger<ChannelApprovalRouter>.Instance);
+    }
+
     private static (ChannelApprovalRouter Router, RecordingSender Sender, InMemoryDeliveryRepository Ledger) Create(
         StubApprovalConsole approvals,
         LaneRecord? lane)
@@ -107,7 +188,7 @@ public sealed class ChannelApprovalRouterTests
             delivery,
             lanes,
             new SingleServiceProvider(approvals),
-            [],
+            new TypingIndicator([], NullLogger<TypingIndicator>.Instance),
             NullLogger<ChannelApprovalRouter>.Instance);
         return (router, sender, ledger);
     }

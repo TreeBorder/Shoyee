@@ -243,6 +243,15 @@ public sealed class CronRunnerTests
         public Task ArchiveAsync(string sessionId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        public Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task SetActiveForLaneAsync(string sessionId, string laneId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 

@@ -32,6 +32,13 @@ fi
 # 菜单栏图标等零散资源
 find "$SOURCE_DIR/Resources" -maxdepth 1 -name '*.png' -exec cp {} "$APP/Contents/Resources/" \; 2>/dev/null || true
 
+# 原生抠图 helper（Vision 主体抠图）：桌面端按 Contents/MacOS/shoyee-cutout 找它。
+# 单独编，不能并进菜单栏那个入口（那里只收同目录 *.swift 的 main.swift）。
+CUTOUT_SRC="$(cd "$(dirname "$0")" && pwd)/Cutout"
+if [ -f "$CUTOUT_SRC/main.swift" ]; then
+    swiftc -O "$CUTOUT_SRC/main.swift" -o "$APP/Contents/MacOS/shoyee-cutout"
+fi
+
 # 可选：把已构建好的 shoyee-ctl 一起塞进来（install-app.sh 走这条）
 # 参数给目录 = 框架依赖发布的整套文件（apphost + dll + runtimeconfig），只拷可执行文件跑不起来。
 if [ "${2:-}" != "" ] && [ -d "$2" ]; then

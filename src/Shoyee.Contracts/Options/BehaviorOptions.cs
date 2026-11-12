@@ -45,7 +45,7 @@ public sealed record HeartbeatOptions(
     bool Enabled = false,
     int MinMinutes = 45,
     int MaxMinutes = 75,
-    int CooldownMinutes = 30,
+    int CooldownMinutes = 120,
     int HotZoneMinutes = 20,
     int LongingCap = 100,
     int NormalIncreaseMin = 1,

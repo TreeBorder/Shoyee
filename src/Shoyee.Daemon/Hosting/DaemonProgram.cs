@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Serilog;
 using Shoyee.Agent;
 using Shoyee.Channels;
 using Shoyee.Channels.Core;
@@ -44,11 +45,15 @@ namespace Shoyee.Daemon.Hosting;
 /// <summary>daemon 的启动流程：配置 → 单实例 → 装配 → 初始化 → 跑宿主。</summary>
 public static class DaemonProgram
 {
+    /// <summary>daemon 日志的落盘/终端格式（单行、带时间戳）。</summary>
+    private const string LogOutputTemplate =
+        "{Timestamp:yyyy-MM-dd HH:mm:ss} [{Level:u3}] {Message:lj}{NewLine}{Exception}";
+
     /// <summary>运行 daemon，返回进程退出码。</summary>
-    /// <param name="args">命令行参数（交给 Host 解析日志级别等）。</param>
+    /// <param name="args">命令行参数（交给 Host 解析）。</param>
     /// <param name="paths">路径集合（测试可注入）。</param>
     /// <param name="redirectConsoleToFile">
-    /// 输出被重定向时是否改写到 <c>logs/daemon.log</c>（进程内测试传 false，避免抢走测试进程的 Console）。
+    /// 输出被重定向时是否落盘到 <c>logs/daemon-yyyyMMdd.log</c>（进程内测试传 false，避免写测试机的日志目录）。
     /// </param>
     public static async Task<int> RunAsync(
         string[] args,
@@ -85,20 +90,34 @@ public static class DaemonProgram
             return DaemonExitCodes.AlreadyRunning;
         }
 
-        if (redirectConsoleToFile)
-        {
-            RedirectConsoleToLogFile(paths);
-        }
-
         var startedAt = DateTimeOffset.UtcNow;
         var dbPath = workspaceConfig.ResolveDatabasePath();
         var builder = Host.CreateApplicationBuilder(args);
         builder.Logging.ClearProviders();
-        builder.Logging.AddSimpleConsole(options =>
+        var loggerConfiguration = new LoggerConfiguration()
+            // EF Core 默认 Information 会把每条 SQL 当一行日志写进 daemon.log（曾一天撑到 100MiB），
+            // SQL 只在排障时需要，压到 Warning。
+            .MinimumLevel.Override("Microsoft.EntityFrameworkCore", Serilog.Events.LogEventLevel.Warning)
+            .Enrich.FromLogContext();
+        if (redirectConsoleToFile && Console.IsOutputRedirected)
         {
-            options.SingleLine = true;
-            options.TimestampFormat = "yyyy-MM-dd HH:mm:ss ";
-        });
+            // launchd / ctl 拉起时：只写文件，避免 stdout 重定向出来的副本把同一个文件再写一遍。
+            // Serilog 按天滚动并只保留最近 3 个文件，不再自己写轮转。
+            paths.EnsureLogDirectory();
+            loggerConfiguration.WriteTo.File(
+                Path.Combine(paths.LogDirectory, "daemon-.log"),
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 3,
+                shared: true,
+                outputTemplate: LogOutputTemplate);
+        }
+        else
+        {
+            // 交互式终端（含测试）：保持实时输出，不落盘。
+            loggerConfiguration.WriteTo.Console(outputTemplate: LogOutputTemplate);
+        }
+
+        builder.Services.AddSerilog(loggerConfiguration.CreateLogger(), dispose: true);
         builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(25));
 
         var configStore = new WorkspaceConfigStore(workspaceConfig);
@@ -351,29 +370,4 @@ public static class DaemonProgram
     /// <summary>配置里写 <c>none</c> = 关闭该方向。</summary>
     private static bool IsDisabled(string provider)
         => string.Equals(provider, "none", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// launchd 下落盘到 <c>logs/daemon.log</c>：Console 输出已被重定向时接管，
-    /// 交互式终端保持原样（不打断开发时的实时输出）。
-    /// </summary>
-    private static void RedirectConsoleToLogFile(ShoyeePaths paths)
-    {
-        if (!Console.IsOutputRedirected)
-        {
-            return;
-        }
-
-        try
-        {
-            paths.EnsureLogDirectory();
-            var stream = new FileStream(paths.LogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-            var writer = new StreamWriter(stream) { AutoFlush = true };
-            Console.SetOut(writer);
-            Console.SetError(writer);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // 日志写不了不该拦启动：launchd 自己的 stdout 仍然有输出
-        }
-    }
 }

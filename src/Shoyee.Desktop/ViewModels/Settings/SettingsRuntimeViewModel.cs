@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Shoyee.Client.Rpc;
 using Shoyee.Contracts.Dtos;
+using Shoyee.Contracts.Rpc;
 using Shoyee.Desktop.Rpc;
 using Shoyee.Desktop.ViewModels.Items;
 
@@ -96,7 +97,7 @@ public partial class SettingsRuntimeViewModel : ViewModelBase
 
     /// <summary>冷宫区（分钟）。</summary>
     [ObservableProperty]
-    public partial string HeartbeatCooldown { get; set; } = "30";
+    public partial string HeartbeatCooldown { get; set; } = "120";
 
     /// <summary>普通增量下限。</summary>
     [ObservableProperty]
@@ -261,7 +262,7 @@ public partial class SettingsRuntimeViewModel : ViewModelBase
             Config = config;
             ConfigJson = config.ValueKind == JsonValueKind.Undefined
                 ? ""
-                : JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
+                : JsonSerializer.Serialize(config, new JsonSerializerOptions(JsonWire.Display) { WriteIndented = true });
             ApplySubagents(config);
             ApplyHeartbeat(config, paths);
 

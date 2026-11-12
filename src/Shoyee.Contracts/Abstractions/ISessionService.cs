@@ -29,6 +29,18 @@ public interface ISessionService
     /// <summary>归档（不是删除，消息仍在）；同时踢出常驻缓存。</summary>
     Task ArchiveAsync(string sessionId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// 彻底删除会话：消息与检索索引、框架状态、Lane 指针、绑定的 cron 任务一起清掉，不可恢复；
+    /// 同时踢出常驻缓存。幂等——会话不存在时静默返回。
+    /// </summary>
+    Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default);
+
+    /// <summary>置顶 / 取消置顶（列表排序用）。</summary>
+    Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default);
+
+    /// <summary>收藏 / 取消收藏（只做标记，不改变排序）。</summary>
+    Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default);
+
     /// <summary>把会话显式设为该 Lane 的当前会话（IM 指针）。</summary>
     Task SetActiveForLaneAsync(string sessionId, string laneId, CancellationToken cancellationToken = default);
 

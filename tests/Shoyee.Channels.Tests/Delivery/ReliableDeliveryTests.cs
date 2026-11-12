@@ -27,7 +27,7 @@ public sealed class ReliableDeliveryTests
     }
 
     [Fact]
-    public async Task RoleplayText_SplitsOnSingleNewline()
+    public async Task RoleplayText_SplitsOnBlankLines_NotSingleNewline()
     {
         var ledger = new InMemoryDeliveryRepository();
         var sender = new RecordingSender(Lane);
@@ -41,8 +41,8 @@ public sealed class ReliableDeliveryTests
 
         await delivery.SendTextAsync(Lane, null, "mm:channel:c1", "一\n二<br/>三\n\n四");
 
-        Assert.Equal(["一", "二", "三", "四"], sender.Texts.Select(static text => text.Text));
-        Assert.Equal(4, ledger.Rows.Count);
+        Assert.Equal(["一\n二\n三", "四"], sender.Texts.Select(static text => text.Text));
+        Assert.Equal(2, ledger.Rows.Count);
         Assert.All(ledger.Rows, static row => Assert.Equal(DeliveryState.Sent, row.State));
     }
 

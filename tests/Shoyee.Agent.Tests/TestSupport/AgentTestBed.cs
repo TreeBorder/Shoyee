@@ -38,7 +38,7 @@ internal sealed class AgentTestBed : IDisposable
         var roleplayAgent = new RoleplayAgentFactory(client).CreateAgent(recorder);
         var roleplay = new RoleplayTurnRunner(
             roleplayAgent,
-            new RoleplayContextBuilder(persona, Rounds, Summaries, Lanes),
+            new RoleplayContextBuilder(persona, Rounds, Summaries, Lanes, Sessions),
             recorder,
             new RoleplaySummarizer(persona, Rounds, Summaries),
             Messages);
@@ -50,7 +50,16 @@ internal sealed class AgentTestBed : IDisposable
         var catalog = new SessionCatalog(Sessions, Messages, Lanes, Root);
 
         Broker = new ApprovalBroker(Sink, timeout: approvalTimeout);
-        Service = new TurnService(Sessions, Lanes, roleplay, work, Broker, Sink, analyzer: analyzer, rounds: Rounds, messages: Messages);
+        Service = new TurnService(
+            Sessions,
+            Lanes,
+            roleplay,
+            work,
+            Broker,
+            Sink,
+            analyzer: analyzer,
+            rounds: Rounds,
+            messages: Messages);
         SessionService = new SessionService(
             catalog, new SessionFactory(Sessions), WorkFactory, WorkAgent, Cache, persona, Lanes);
     }

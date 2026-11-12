@@ -178,7 +178,7 @@ internal static class AgentStreamRunner
                                 await FlushChunkAsync().ConfigureAwait(false);
                                 toolNames[call.CallId] = call.Name;
                                 pendingCalls++;
-                                var arguments = Clip(JsonSerializer.Serialize(call.Arguments));
+                                var arguments = Clip(JsonSerializer.Serialize(call.Arguments, JsonWire.Display));
                                 await observer.OnToolAsync(
                                         TurnToolPhases.Start,
                                         call.Name,
@@ -283,7 +283,7 @@ internal static class AgentStreamRunner
             return text.Length <= 200 ? text : text[..200] + "…";
         }
 
-        var json = JsonSerializer.Serialize(arguments);
+        var json = JsonSerializer.Serialize(arguments, JsonWire.Display);
         return json.Length <= 200 ? json : json[..200] + "…";
     }
 
@@ -294,7 +294,7 @@ internal static class AgentStreamRunner
         string text => text,
         JsonElement { ValueKind: JsonValueKind.String } element => element.GetString() ?? string.Empty,
         JsonElement element => element.GetRawText(),
-        _ => JsonSerializer.Serialize(result),
+        _ => JsonSerializer.Serialize(result, JsonWire.Display),
     };
 
     private static string Clip(string text, int max = 4000)

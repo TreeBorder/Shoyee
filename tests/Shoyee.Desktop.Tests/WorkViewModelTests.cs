@@ -1,4 +1,8 @@
+using System.Text.Json;
 using Avalonia.Layout;
+using Shoyee.Contracts.Domain;
+using Shoyee.Contracts.Dtos;
+using Shoyee.Desktop.Rpc;
 using Shoyee.Desktop.ViewModels;
 using Shoyee.Desktop.ViewModels.Items;
 using Xunit;
@@ -12,19 +16,38 @@ public sealed class WorkViewModelTests
     public void FiltersSessionsByCreatedAt()
     {
         var viewModel = new WorkViewModel();
-        var all = viewModel.VisibleSessions.Count;
+        var now = DateTimeOffset.Now;
+        viewModel.ReplaceSessions(
+        [
+            new SessionItem
+            {
+                Title = "今天的会话",
+                Preview = "刚刚",
+                Time = "刚刚",
+                Source = "桌面",
+                CreatedAt = now,
+            },
+            new SessionItem
+            {
+                Title = "十天前的会话",
+                Preview = "十天前",
+                Time = "十天前",
+                Source = "桌面",
+                CreatedAt = now.AddDays(-10),
+            },
+        ]);
 
         viewModel.SetSessionFilterCommand.Execute("Today");
-        Assert.All(viewModel.VisibleSessions, s => Assert.True(s.CreatedAt.Date == DateTimeOffset.Now.Date));
-        Assert.True(viewModel.VisibleSessions.Count <= all);
+        Assert.Contains(viewModel.VisibleSessions, session => session.Title == "今天的会话");
+        Assert.DoesNotContain(viewModel.VisibleSessions, session => session.Title == "十天前的会话");
         Assert.Equal("今天", viewModel.SessionFilterLabel);
 
         viewModel.SetSessionFilterCommand.Execute("Last7Days");
-        Assert.NotEmpty(viewModel.VisibleSessions);
-        Assert.All(viewModel.VisibleSessions, s => Assert.True(s.CreatedAt >= DateTimeOffset.Now.AddDays(-7)));
+        Assert.Contains(viewModel.VisibleSessions, session => session.Title == "今天的会话");
+        Assert.DoesNotContain(viewModel.VisibleSessions, session => session.Title == "十天前的会话");
 
         viewModel.SetSessionFilterCommand.Execute("All");
-        Assert.Equal(all, viewModel.VisibleSessions.Count);
+        Assert.Equal(2, viewModel.VisibleSessions.Count);
         Assert.Equal("全部时间", viewModel.SessionFilterLabel);
     }
 
@@ -128,6 +151,221 @@ public sealed class WorkViewModelTests
         viewModel.SelectedSession = UsageSession(0, 0);
         Assert.False(viewModel.HasCacheUsage);
         Assert.Equal("—", viewModel.CacheHitText);
+    }
+
+    [Fact]
+    public async Task 新对话_发第一条消息才建会话()
+    {
+        var gateway = new FakeGateway();
+        var viewModel = new WorkViewModel();
+        viewModel.AttachGateway(gateway);
+        await viewModel.RefreshSessionsAsync();
+
+        viewModel.NewSessionCommand.Execute(null);
+
+        // 点「新对话」只进草稿态：列表不变、库里也不建
+        Assert.Empty(gateway.Created);
+        Assert.Empty(viewModel.Sessions);
+        Assert.Null(viewModel.SelectedSession);
+        Assert.Equal("新对话", viewModel.HeaderTitle);
+
+        viewModel.Draft = "第一条";
+        await viewModel.SendCommand.ExecuteAsync(null);
+
+        var detail = Assert.Single(gateway.Created);
+        Assert.Equal((detail.Id, "第一条"), Assert.Single(gateway.Sent));
+        Assert.Equal(detail.Id, viewModel.SelectedSession!.Id);
+        Assert.Contains(viewModel.Sessions, session => session.Id == detail.Id);
+        Assert.Contains(viewModel.VisibleMessages, message => message.IsUser && message.Text == "第一条");
+        Assert.Equal("", viewModel.Draft);
+    }
+
+    [Fact]
+    public async Task 新对话_建会话失败时草稿不丢()
+    {
+        var gateway = new FakeGateway { FailCreate = true };
+        var viewModel = new WorkViewModel();
+        viewModel.AttachGateway(gateway);
+        await viewModel.RefreshSessionsAsync();
+
+        viewModel.NewSessionCommand.Execute(null);
+        viewModel.Draft = "第一条";
+        await viewModel.SendCommand.ExecuteAsync(null);
+
+        Assert.Empty(gateway.Sent);
+        Assert.Empty(gateway.Created);
+        Assert.Equal("第一条", viewModel.Draft);
+    }
+
+    [Fact]
+    public async Task 删除对话_先确认再从列表移除()
+    {
+        var gateway = new FakeGateway();
+        gateway.Sessions.Add(Summary("ses_old", "旧会话", hoursAgo: 5));
+        var viewModel = new WorkViewModel();
+        viewModel.AttachGateway(gateway);
+        await viewModel.RefreshSessionsAsync();
+        Assert.Equal("ses_old", viewModel.SelectedSession!.Id);
+
+        viewModel.RequestDeleteSessionCommand.Execute(null);
+        Assert.True(viewModel.HasPendingDelete);
+        Assert.Empty(gateway.Deleted);
+
+        await viewModel.ConfirmDeleteSessionCommand.ExecuteAsync(null);
+
+        Assert.Equal("ses_old", Assert.Single(gateway.Deleted));
+        Assert.Empty(viewModel.Sessions);
+        Assert.False(viewModel.HasPendingDelete);
+        Assert.Null(viewModel.SelectedSession);
+    }
+
+    [Fact]
+    public async Task 置顶排到最前_收藏只做标记不改排序()
+    {
+        var gateway = new FakeGateway();
+        gateway.Sessions.Add(Summary("ses_old", "旧会话", hoursAgo: 5));
+        gateway.Sessions.Add(Summary("ses_new", "新会话", hoursAgo: 1));
+        var viewModel = new WorkViewModel();
+        viewModel.AttachGateway(gateway);
+        await viewModel.RefreshSessionsAsync();
+
+        Assert.Equal(new[] { "ses_new", "ses_old" }, viewModel.VisibleSessions.Select(s => s.Id).ToArray());
+
+        // 旧会话置顶 → 排到最前
+        viewModel.SelectedSession = viewModel.Sessions.First(s => s.Id == "ses_old");
+        await viewModel.TogglePinSessionCommand.ExecuteAsync(null);
+
+        Assert.Equal(("ses_old", true), Assert.Single(gateway.Pins));
+        Assert.True(viewModel.Sessions.First(s => s.Id == "ses_old").IsPinned);
+        Assert.Equal("ses_old", viewModel.VisibleSessions[0].Id);
+        Assert.Equal("取消置顶", viewModel.PinMenuHeader);
+
+        // 新会话收藏 → 打星但不改排序
+        viewModel.SelectedSession = viewModel.Sessions.First(s => s.Id == "ses_new");
+        await viewModel.ToggleFavoriteSessionCommand.ExecuteAsync(null);
+
+        Assert.Equal(("ses_new", true), Assert.Single(gateway.Favorites));
+        Assert.True(viewModel.Sessions.First(s => s.Id == "ses_new").IsFavorite);
+        Assert.Equal(new[] { "ses_old", "ses_new" }, viewModel.VisibleSessions.Select(s => s.Id).ToArray());
+        Assert.Equal("取消收藏", viewModel.FavoriteMenuHeader);
+    }
+
+    private static SessionSummary Summary(string id, string title, int hoursAgo)
+    {
+        var at = DateTimeOffset.Now.AddHours(-hoursAgo);
+        return new SessionSummary(
+            id,
+            Mode.Work,
+            LaneChannel.Desktop,
+            null,
+            title,
+            false,
+            at,
+            at,
+            0);
+    }
+
+    private sealed class FakeGateway : IWorkChatGateway
+    {
+        public bool IsConnected { get; set; } = true;
+
+        public bool FailCreate { get; set; }
+
+        public List<SessionSummary> Sessions { get; } = [];
+
+        public List<SessionDetail> Created { get; } = [];
+
+        public List<string> Deleted { get; } = [];
+
+        public List<(string SessionId, bool Pinned)> Pins { get; } = [];
+
+        public List<(string SessionId, bool Favorite)> Favorites { get; } = [];
+
+        public List<(string SessionId, string Text)> Sent { get; } = [];
+
+        public event Action<string, JsonElement>? EventReceived;
+
+        /// <summary>测试用：推一条事件（同时让编译器别报「事件从未使用」）。</summary>
+        public void Raise(string name, JsonElement payload) => EventReceived?.Invoke(name, payload);
+
+        public Task<IReadOnlyList<SessionSummary>> ListSessionsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<SessionSummary>>(Sessions);
+
+        public Task<SessionMessagesResult> GetMessagesAsync(
+            string sessionId,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new SessionMessagesResult([], false));
+
+        public Task<SessionDetail> CreateSessionAsync(
+            string? title = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (FailCreate)
+            {
+                throw new DaemonUnavailableException("create failed");
+            }
+
+            var at = DateTimeOffset.Now;
+            var detail = new SessionDetail(
+                $"ses_new{Created.Count + 1}",
+                Mode.Work,
+                LaneChannel.Desktop,
+                null,
+                title ?? "新的工作会话",
+                false,
+                at,
+                at,
+                0,
+                $"desktop:work:ses_new{Created.Count + 1}",
+                null,
+                false);
+            Created.Add(detail);
+            return Task.FromResult(detail);
+        }
+
+        public Task DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+        {
+            Deleted.Add(sessionId);
+            return Task.CompletedTask;
+        }
+
+        public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+        {
+            Pins.Add((sessionId, pinned));
+            return Task.CompletedTask;
+        }
+
+        public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+        {
+            Favorites.Add((sessionId, favorite));
+            return Task.CompletedTask;
+        }
+
+        public Task<string> SendTurnAsync(
+            string sessionId,
+            string text,
+            CancellationToken cancellationToken = default)
+        {
+            Sent.Add((sessionId, text));
+            return Task.FromResult("trn_1");
+        }
+
+        public Task RespondApprovalAsync(
+            string approvalId,
+            ApprovalDecision decision,
+            CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task CancelTurnAsync(
+            string sessionId,
+            string? turnId = null,
+            CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<TtsSynthesizeResult> SynthesizeSpeechAsync(
+            string text,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new TtsSynthesizeResult("asset_1", "/tmp/a.mp3", "audio/mpeg", 1));
     }
 
     private static SessionItem UsageSession(long input, long cached) => new()

@@ -226,6 +226,45 @@ public sealed class SessionServiceTests
     }
 
     [Fact]
+    public async Task 置顶与收藏_写进会话并回读()
+    {
+        using var bed = CreateBed();
+        var detail = await bed.SessionService.CreateAsync(new SessionCreateRequest(Mode.Work, WorkLane));
+
+        await bed.SessionService.SetPinnedAsync(detail.Id, true);
+        await bed.SessionService.SetFavoriteAsync(detail.Id, true);
+
+        var after = await bed.SessionService.GetAsync(detail.Id);
+        Assert.True(after.Pinned);
+        Assert.True(after.Favorite);
+
+        var list = await bed.SessionService.ListAsync(new SessionListRequest(Mode.Work));
+        var item = Assert.Single(list.Items, s => s.Id == detail.Id);
+        Assert.True(item.Pinned);
+        Assert.True(item.Favorite);
+    }
+
+    [Fact]
+    public async Task 删除会话_列表与详情都找不到()
+    {
+        using var bed = CreateBed();
+        var detail = await bed.SessionService.CreateAsync(new SessionCreateRequest(Mode.Work, WorkLane));
+        await bed.SessionService.RenameAsync(detail.Id, "要删的");
+
+        await bed.SessionService.DeleteAsync(detail.Id);
+
+        var error = await Assert.ThrowsAsync<RpcException>(() => bed.SessionService.GetAsync(detail.Id));
+        Assert.Equal(RpcErrors.NotFound, error.Code);
+
+        var list = await bed.SessionService.ListAsync(
+            new SessionListRequest(Mode.Work, IncludeArchived: true));
+        Assert.DoesNotContain(list.Items, s => s.Id == detail.Id);
+
+        // 再删一次也应该是幂等的（桌面重试不该报错）
+        await bed.SessionService.DeleteAsync(detail.Id);
+    }
+
+    [Fact]
     public async Task 工作会话消息分页_hasMore正确()
     {
         using var bed = CreateBed();

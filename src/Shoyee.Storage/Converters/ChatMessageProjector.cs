@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Shoyee.Contracts.Domain;
 using Shoyee.Contracts.Dtos;
+using Shoyee.Contracts.Rpc;
 
 namespace Shoyee.Storage.Converters;
 
@@ -123,10 +124,10 @@ public static class ChatMessageProjector
             && arguments.TryGetValue("command", out var command)
             && command is not null)
         {
-            return command as string ?? JsonSerializer.Serialize(command);
+            return command as string ?? JsonSerializer.Serialize(command, JsonWire.Display);
         }
 
-        return JsonSerializer.Serialize(call.Arguments);
+        return JsonSerializer.Serialize(call.Arguments, JsonWire.Display);
     }
 
     private static string? ThinkingOf(ChatMessage message)
@@ -142,7 +143,7 @@ public static class ChatMessageProjector
         string text => text,
         JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
         JsonElement element => element.GetRawText(),
-        _ => JsonSerializer.Serialize(result),
+        _ => JsonSerializer.Serialize(result, JsonWire.Display),
     };
 
     /// <summary>投影列只给展示：太长就截断（真源仍在 <c>message_json</c> / 会话状态里）。</summary>

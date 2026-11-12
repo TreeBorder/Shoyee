@@ -15,6 +15,12 @@ internal sealed class FakeSessionService : ISessionService
 
     public SessionCreateRequest? LastCreate { get; private set; }
 
+    public string? LastDeleted { get; private set; }
+
+    public SessionPinRequest? LastPin { get; private set; }
+
+    public SessionFavoriteRequest? LastFavorite { get; private set; }
+
     public Task<PageResult<SessionSummary>> ListAsync(
         SessionListRequest request,
         CancellationToken cancellationToken = default)
@@ -50,6 +56,24 @@ internal sealed class FakeSessionService : ISessionService
 
     public Task ArchiveAsync(string sessionId, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
+
+    public Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        LastDeleted = sessionId;
+        return Task.CompletedTask;
+    }
+
+    public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+    {
+        LastPin = new SessionPinRequest(sessionId, pinned);
+        return Task.CompletedTask;
+    }
+
+    public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+    {
+        LastFavorite = new SessionFavoriteRequest(sessionId, favorite);
+        return Task.CompletedTask;
+    }
 
     public Task SetActiveForLaneAsync(
         string sessionId,

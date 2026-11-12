@@ -49,12 +49,22 @@ public sealed class TranscriptReaderTests
     }
 
     [Fact]
-    public void SplitsBubblesOnEveryNewlineAndBreakTags()
+    public void SplitsBubblesOnBlankLinesAndBreakTags()
     {
         var bubbles = RoleplayBubbleParser.Split("第一段\n第二段<br/>第三段\n\n第四段");
 
-        Assert.Equal(["第一段", "第二段", "第三段", "第四段"], bubbles.Select(item => item.Text));
+        Assert.Equal(["第一段\n第二段\n第三段", "第四段"], bubbles.Select(item => item.Text));
         Assert.All(bubbles, bubble => Assert.False(bubble.IsImage));
+    }
+
+    [Fact]
+    public void KeepsMarkdownTableInOneBubble()
+    {
+        var bubbles = RoleplayBubbleParser.Split(
+            "| 列 | 值 |\n| --- | --- |\n| a | 1 |\n\n下一段");
+
+        Assert.Equal(["| 列 | 值 |\n| --- | --- |\n| a | 1 |", "下一段"],
+            bubbles.Select(item => item.Text));
     }
 
     [Fact]

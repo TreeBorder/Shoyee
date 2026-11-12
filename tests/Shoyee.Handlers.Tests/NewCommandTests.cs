@@ -72,6 +72,15 @@ public sealed class NewCommandTests
         public Task ArchiveAsync(string sessionId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        public Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<SessionMessagesResult> GetMessagesAsync(string sessionId, long? beforeId = null, long? afterId = null, int limit = 50, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 

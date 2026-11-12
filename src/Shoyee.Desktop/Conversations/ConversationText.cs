@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Shoyee.Contracts.Domain;
+using Shoyee.Contracts.Rpc;
 using Shoyee.Desktop.ViewModels.Items;
 
 namespace Shoyee.Desktop.Conversations;
@@ -8,7 +9,7 @@ namespace Shoyee.Desktop.Conversations;
 /// <summary>把源项目的文本约定转换成桌面端能显示的内容。</summary>
 internal static partial class ConversationText
 {
-    private static readonly JsonSerializerOptions PrettyJsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions PrettyJsonOptions = new(JsonWire.Display) { WriteIndented = true };
 
     private static readonly HashSet<string> ImageExtensions =
         [".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"];
@@ -136,7 +137,7 @@ internal static partial class ConversationText
 
             var value = property.Value.ValueKind == JsonValueKind.String
                 ? property.Value.GetString() ?? ""
-                : property.Value.GetRawText();
+                : JsonSerializer.Serialize(property.Value, JsonWire.Display);
             if (value.Length == 0)
             {
                 continue;

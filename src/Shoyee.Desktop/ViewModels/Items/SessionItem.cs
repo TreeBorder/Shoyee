@@ -6,6 +6,8 @@ namespace Shoyee.Desktop.ViewModels.Items;
 public sealed class SessionItem : ObservableObject
 {
     private string _title = "";
+    private bool _isPinned;
+    private bool _isFavorite;
 
     /// <summary>会话 id；空 = 来自导入快照，不是 daemon 里的会话。</summary>
     public string Id { get; init; } = "";
@@ -42,10 +44,36 @@ public sealed class SessionItem : ObservableObject
     public bool IsActive { get; init; }
 
     /// <summary>是否置顶（置顶项排在最前）。</summary>
-    public bool IsPinned { get; init; }
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (SetProperty(ref _isPinned, value))
+            {
+                OnPropertyChanged(nameof(HasPin));
+            }
+        }
+    }
 
-    /// <summary>置顶标记。</summary>
+    /// <summary>置顶标记（列表左侧的 ✦）。</summary>
     public bool HasPin => IsPinned;
+
+    /// <summary>是否收藏（只做标记，不改变排序）。</summary>
+    public bool IsFavorite
+    {
+        get => _isFavorite;
+        set
+        {
+            if (SetProperty(ref _isFavorite, value))
+            {
+                OnPropertyChanged(nameof(HasFavorite));
+            }
+        }
+    }
+
+    /// <summary>收藏标记（列表左侧的 ★）。</summary>
+    public bool HasFavorite => IsFavorite;
 
     /// <summary>鼠标悬停时的预览：最后一条消息 + 时间/来源。</summary>
     public string HoverPreview => $"{Preview}\n{Time} · {Source}";

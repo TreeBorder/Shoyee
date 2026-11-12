@@ -35,7 +35,6 @@ public sealed class HeartbeatService
     /// <summary>思念值状态的说明（与 <c>StateDefaults</c> 保持一致）。</summary>
     private const string LongingDescription = "0–100 的整数；只由互动间隔驱动，影响心跳频率与强度";
 
-    private readonly ILaneRepository _lanes;
     private readonly IStateRepository _states;
     private readonly HeartbeatTargetSelector _targets;
     private readonly ITurnService _turns;
@@ -47,8 +46,7 @@ public sealed class HeartbeatService
     private readonly ILogger<HeartbeatService> _logger;
 
     /// <summary>创建心跳服务。</summary>
-    /// <param name="lanes">Lane 仓库。</param>
-    /// <param name="states">状态仓库（思念值）。</param>
+    /// <param name="states">状态仓库（思念值、用户最后一条消息时间）。</param>
     /// <param name="targets">目标 Lane 选择器。</param>
     /// <param name="turns">轮次服务（注入消息并等它跑完）。</param>
     /// <param name="delivery">IM 投递（带台账）。</param>
@@ -58,7 +56,6 @@ public sealed class HeartbeatService
     /// <param name="next">随机源（取 <c>[0, max)</c>；测试可注入固定序列）。</param>
     /// <param name="logger">日志。</param>
     public HeartbeatService(
-        ILaneRepository lanes,
         IStateRepository states,
         HeartbeatTargetSelector targets,
         ITurnService turns,
@@ -69,14 +66,12 @@ public sealed class HeartbeatService
         Func<int, int>? next = null,
         ILogger<HeartbeatService>? logger = null)
     {
-        ArgumentNullException.ThrowIfNull(lanes);
         ArgumentNullException.ThrowIfNull(states);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(turns);
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(prompts);
         ArgumentNullException.ThrowIfNull(config);
-        _lanes = lanes;
         _states = states;
         _targets = targets;
         _turns = turns;
@@ -163,13 +158,25 @@ public sealed class HeartbeatService
 
     private async Task<int> GetIdleMinutesAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var last = await _lanes.GetLastInteractionAsync(cancellationToken).ConfigureAwait(false);
-        if (last is null)
+        var state = await _states.GetAsync(StateKeys.LastUserMessageAt, cancellationToken).ConfigureAwait(false);
+        if (!TryParseTime(state?.Value, out var last))
         {
             return int.MaxValue;
         }
 
-        return (int)Math.Max(0, (now - last.Value).TotalMinutes);
+        return (int)Math.Max(0, (now - last).TotalMinutes);
+    }
+
+    /// <summary>解析 <see cref="StateKeys.LastUserMessageAt"/> 的 ISO 时间；坏值当作没有记录。</summary>
+    public static bool TryParseTime(string? value, out DateTimeOffset at)
+    {
+        at = default;
+        return !string.IsNullOrWhiteSpace(value)
+               && DateTimeOffset.TryParse(
+                   value,
+                   CultureInfo.InvariantCulture,
+                   DateTimeStyles.RoundtripKind,
+                   out at);
     }
 
     private async Task<bool> DeliverToChannelAsync(

@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Shoyee.Client.Transport;
+using Shoyee.Desktop.Media.Cutout;
 using Shoyee.Desktop.Rpc;
 using Shoyee.Desktop.Theming;
 using Shoyee.Desktop.ViewModels.Cron;
@@ -31,6 +32,7 @@ public partial class MainViewModel : ViewModelBase
     private readonly IRoleplayChatGateway? _roleplayGateway;
     private readonly ICronGateway? _cronGateway;
     private readonly ISettingsGateway? _settingsGateway;
+    private readonly IPortraitCutout _portraitCutout = CutoutFactory.Create();
     private readonly Dictionary<SettingsSection, SettingsPageViewModel> _lastPageBySection = [];
     private bool _syncingWidth;
     private bool _syncingChatOptions;
@@ -100,6 +102,8 @@ public partial class MainViewModel : ViewModelBase
         _loadingSettings = false;
         UpdateWorkModel();
         Roleplay.PortraitScale = settings.PortraitScale;
+        Roleplay.PortraitPath = settings.PortraitPath;
+        Roleplay.PortraitSetter = SetRoleplayPortraitAsync;
         ApplyAppearance();
         ApplyAvatars();
 
@@ -256,6 +260,14 @@ public partial class MainViewModel : ViewModelBase
     public string AgentAvatarLabel => string.IsNullOrWhiteSpace(AgentAvatarPath)
         ? "内置头像"
         : Path.GetFileName(AgentAvatarPath);
+
+    /// <summary>立绘来源说明。</summary>
+    public string PortraitLabel => string.IsNullOrWhiteSpace(Roleplay.PortraitPath)
+        ? "随包默认立绘"
+        : Path.GetFileName(Roleplay.PortraitPath);
+
+    /// <summary>是否换过立绘（决定设置页是否显示「恢复默认」）。</summary>
+    public bool HasCustomPortrait => !string.IsNullOrWhiteSpace(Roleplay.PortraitPath);
 
     /// <summary>是否暗黑模式。</summary>
     public bool IsDarkTheme => ThemePreference == ThemeMode.Dark;
@@ -576,6 +588,46 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ResetAgentAvatar() => AgentAvatarPath = null;
 
+    /// <summary>恢复随包默认立绘。</summary>
+    [RelayCommand]
+    private void ResetPortrait() => Roleplay.PortraitPath = null;
+
+    /// <summary>
+    /// 把图片气泡里的图抠成透明背景并替换立绘。
+    /// 文件写到应用数据目录，原图不动；成功后随 <c>desktop.json</c> 持久化。
+    /// </summary>
+    /// <param name="item">要抠图的图片气泡。</param>
+    public async Task SetRoleplayPortraitAsync(ChatMessageItem item)
+    {
+        if (item.ImageSource is not { Length: > 0 } source)
+        {
+            return;
+        }
+
+        var cutout = await _portraitCutout.CreateAsync(source);
+        try
+        {
+            var root = _appearance?.AppDataRoot ?? ShoyeePaths.Default.AppDataRoot;
+            var directory = Path.Combine(root, "portraits");
+            Directory.CreateDirectory(directory);
+
+            var destination = Path.Combine(directory, "portrait.png");
+            File.Copy(cutout, destination, overwrite: true);
+            Roleplay.PortraitPath = destination;
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(cutout);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 临时文件删不掉不影响立绘替换
+            }
+        }
+    }
+
     /// <summary>在暗黑 / 明亮之间快速切换；跟随系统时按当前实际明暗切到相反一档。</summary>
     [RelayCommand]
     private void ToggleTheme()
@@ -890,8 +942,15 @@ public partial class MainViewModel : ViewModelBase
             SyncWidth(Roleplay.IsFullWidth, source: Roleplay);
         }
 
-        if (e.PropertyName == nameof(RoleplayViewModel.PortraitScale))
+        if (e.PropertyName is nameof(RoleplayViewModel.PortraitScale)
+            or nameof(RoleplayViewModel.PortraitPath))
         {
+            if (e.PropertyName == nameof(RoleplayViewModel.PortraitPath))
+            {
+                OnPropertyChanged(nameof(PortraitLabel));
+                OnPropertyChanged(nameof(HasCustomPortrait));
+            }
+
             SaveAppearance();
         }
 
@@ -994,6 +1053,7 @@ public partial class MainViewModel : ViewModelBase
         Models: ModelCatalog.ToSettings(),
         WideBubbles: Work.IsWideBubbles,
         PreviewCommand: PreviewCommand,
+        PortraitPath: Roleplay.PortraitPath,
         SettingsVersion: 2);
 
     private void ApplyAppearance()

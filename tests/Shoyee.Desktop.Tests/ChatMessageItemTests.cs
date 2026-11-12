@@ -52,6 +52,49 @@ public sealed class ChatMessageItemTests
     }
 
     [Fact]
+    public async Task ImageBubbleSetsPortraitOnlyWhenRoleplayInjectsHandler()
+    {
+        var item = new ChatMessageItem
+        {
+            Kind = ChatEntryKind.Image,
+            ImageSource = "/tmp/generated.png",
+        };
+
+        Assert.False(item.CanSetPortrait);
+
+        string? seen = null;
+        item.PortraitSetter = target =>
+        {
+            seen = target.ImageSource;
+            return Task.CompletedTask;
+        };
+
+        Assert.True(item.CanSetPortrait);
+        await item.SetPortraitCommand.ExecuteAsync(null);
+
+        Assert.Equal("/tmp/generated.png", seen);
+        Assert.Equal("已替换为立绘", item.PortraitStatus);
+        Assert.True(item.HasPortraitStatus);
+        Assert.False(item.IsSettingPortrait);
+    }
+
+    [Fact]
+    public async Task PortraitFailureShowsReasonOnBubble()
+    {
+        var item = new ChatMessageItem
+        {
+            Kind = ChatEntryKind.Image,
+            ImageSource = "/tmp/generated.png",
+            PortraitSetter = _ => throw new InvalidOperationException("找不到 photocraft-cli。"),
+        };
+
+        await item.SetPortraitCommand.ExecuteAsync(null);
+
+        Assert.Equal("找不到 photocraft-cli。", item.PortraitStatus);
+        Assert.False(item.IsSettingPortrait);
+    }
+
+    [Fact]
     public void StreamedTextConcatenatesInOrder()
     {
         var item = new ChatMessageItem { Kind = ChatEntryKind.Assistant };

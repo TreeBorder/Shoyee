@@ -283,6 +283,67 @@ public partial class ChatMessageItem : ObservableObject
         }
     }
 
+    private Func<ChatMessageItem, Task>? _portraitSetter;
+
+    /// <summary>抠图并替换立绘的处理器（由角色页注入；工作台不注入）。</summary>
+    public Func<ChatMessageItem, Task>? PortraitSetter
+    {
+        get => _portraitSetter;
+        set
+        {
+            if (ReferenceEquals(_portraitSetter, value))
+            {
+                return;
+            }
+
+            _portraitSetter = value;
+            OnPropertyChanged(nameof(CanSetPortrait));
+        }
+    }
+
+    /// <summary>图片气泡是否显示「设为立绘」按钮。</summary>
+    public bool CanSetPortrait => PortraitSetter is not null && IsImage && ImageSource is { Length: > 0 };
+
+    /// <summary>是否正在抠图。</summary>
+    [ObservableProperty]
+    public partial bool IsSettingPortrait { get; set; }
+
+    /// <summary>抠图结果提示（成功或失败原因）。</summary>
+    [ObservableProperty]
+    public partial string PortraitStatus { get; set; } = "";
+
+    /// <summary>是否有抠图结果提示。</summary>
+    public bool HasPortraitStatus => PortraitStatus.Length > 0;
+
+    /// <summary>按钮文案。</summary>
+    public string PortraitActionLabel => IsSettingPortrait ? "抠图中…" : "设为立绘";
+
+    /// <summary>抠图并替换立绘：成功 / 失败的提示留在图片下方。</summary>
+    [RelayCommand]
+    private async Task SetPortraitAsync()
+    {
+        if (IsSettingPortrait || PortraitSetter is not { } setter)
+        {
+            return;
+        }
+
+        IsSettingPortrait = true;
+        PortraitStatus = "";
+        try
+        {
+            await setter(this);
+            PortraitStatus = "已替换为立绘";
+        }
+        catch (Exception ex)
+        {
+            PortraitStatus = ex.Message;
+        }
+        finally
+        {
+            IsSettingPortrait = false;
+        }
+    }
+
     /// <summary>能否复制（用户 / 助手正文且有内容）。</summary>
     public bool CanCopy => (IsUser || IsAssistant) && !string.IsNullOrWhiteSpace(Text);
 
@@ -329,6 +390,12 @@ public partial class ChatMessageItem : ObservableObject
     partial void OnIsSpeakingChanged(bool value) => OnPropertyChanged(nameof(SpeakGlyph));
 
     partial void OnSpeakErrorChanged(string value) => OnPropertyChanged(nameof(HasSpeakError));
+
+    partial void OnIsSettingPortraitChanged(bool value)
+        => OnPropertyChanged(nameof(PortraitActionLabel));
+
+    partial void OnPortraitStatusChanged(string value)
+        => OnPropertyChanged(nameof(HasPortraitStatus));
 
     /// <summary>追加一段流式正文。</summary>
     /// <param name="delta">增量文本。</param>

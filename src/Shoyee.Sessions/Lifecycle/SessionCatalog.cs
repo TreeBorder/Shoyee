@@ -116,6 +116,50 @@ public sealed class SessionCatalog
         await _sessions.ArchiveAsync(sessionId, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 彻底删除：先删消息投影（含 FTS），再删会话行与它的框架状态 / Lane 指针 / cron 任务。
+    /// 顺序不能反——跨仓储没有共同事务，先删消息失败时会话还在，可以再删一次。
+    /// 幂等：会话不存在时静默返回（客户端重试不该收到 not_found）。
+    /// </summary>
+    /// <param name="sessionId">会话 id。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    public async Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            throw new RpcException(RpcErrors.InvalidParams, "sessionId 不能为空");
+        }
+
+        await _messages.DeleteSessionAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        await _sessions.DeleteAsync(sessionId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>置顶 / 取消置顶。</summary>
+    /// <param name="sessionId">会话 id。</param>
+    /// <param name="pinned">目标状态。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    public async Task SetPinnedAsync(
+        string sessionId,
+        bool pinned,
+        CancellationToken cancellationToken = default)
+    {
+        await RequireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        await _sessions.SetPinnedAsync(sessionId, pinned, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>收藏 / 取消收藏（只做标记，不改变排序）。</summary>
+    /// <param name="sessionId">会话 id。</param>
+    /// <param name="favorite">目标状态。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    public async Task SetFavoriteAsync(
+        string sessionId,
+        bool favorite,
+        CancellationToken cancellationToken = default)
+    {
+        await RequireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        await _sessions.SetFavoriteAsync(sessionId, favorite, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>把会话设为该 Lane 的当前会话。</summary>
     /// <param name="sessionId">会话 id。</param>
     /// <param name="laneId">Lane id。</param>
@@ -378,7 +422,9 @@ public sealed class SessionCatalog
             count,
             session.SessionKey,
             session.ParentSessionId,
-            active?.Id == session.Id);
+            active?.Id == session.Id,
+            session.Pinned,
+            session.Favorite);
     }
 
     private async Task<SessionSummary> ToSummaryAsync(SessionRecord session, CancellationToken cancellationToken)
@@ -396,7 +442,9 @@ public sealed class SessionCatalog
             session.Archived,
             session.CreatedAt,
             session.LastActiveAt,
-            count);
+            count,
+            session.Pinned,
+            session.Favorite);
     }
 
     private async Task<SessionRecord> RequireAsync(string sessionId, CancellationToken cancellationToken)

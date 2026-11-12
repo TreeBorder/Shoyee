@@ -190,6 +190,37 @@ public sealed class SessionFactoryTests
             return Task.CompletedTask;
         }
 
+        public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+        {
+            if (Sessions.TryGetValue(sessionId, out var session))
+            {
+                Sessions[sessionId] = session with { Pinned = pinned };
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+        {
+            if (Sessions.TryGetValue(sessionId, out var session))
+            {
+                Sessions[sessionId] = session with { Favorite = favorite };
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+        {
+            Sessions.Remove(sessionId);
+            foreach (var laneId in Active.Where(pair => pair.Value == sessionId).Select(pair => pair.Key).ToList())
+            {
+                Active.Remove(laneId);
+            }
+
+            return Task.CompletedTask;
+        }
+
         public Task TouchAsync(string sessionId, DateTimeOffset at, CancellationToken cancellationToken = default)
         {
             if (Sessions.TryGetValue(sessionId, out var session))

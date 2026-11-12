@@ -22,6 +22,8 @@ public sealed class SessionConfiguration : IEntityTypeConfiguration<SessionEntit
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.LastActiveAt).HasColumnName("last_active_at");
         builder.Property(x => x.Archived).HasColumnName("archived");
+        builder.Property(x => x.Pinned).HasColumnName("pinned");
+        builder.Property(x => x.Favorite).HasColumnName("favorite");
         builder.HasIndex(x => new { x.SessionKey, x.CreatedAt });
         builder.HasIndex(x => x.LastActiveAt);
         builder.HasOne<Entities.Channel.LaneEntity>().WithMany().HasForeignKey(x => x.LaneId).OnDelete(DeleteBehavior.SetNull);

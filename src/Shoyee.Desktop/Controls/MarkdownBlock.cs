@@ -6,6 +6,8 @@ using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Shoyee.Desktop.Theming;
+using Shoyee.Desktop.ViewModels.Items;
 
 namespace Shoyee.Desktop.Controls;
 
@@ -252,9 +254,10 @@ public sealed class MarkdownBlock : StackPanel
             index++;
         }
 
+        var codeText = code.ToString();
         var text = new SelectableTextBlock
         {
-            Text = code.ToString(),
+            Text = codeText,
             FontFamily = MonoFont,
             FontSize = Math.Max(10.5, FontSize - 1.5),
             LineHeight = Math.Max(15, LineHeight - 3),
@@ -263,15 +266,52 @@ public sealed class MarkdownBlock : StackPanel
 
         Children.Add(new Border
         {
+            Classes = { "code-block" },
             Background = CodeBlockBackground,
             BorderBrush = CodeBlockBorder,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(11, 8),
-            Child = text,
+            Child = CreateCodeBlockBody(text, codeText),
         });
 
         return index;
+    }
+
+    /// <summary>
+    /// 代码框正文：代码可选中，右上角常驻一个独立复制按钮（只复制这段代码，
+    /// 不是整条消息）；复制后按钮短暂变成「已复制」。
+    /// </summary>
+    private Panel CreateCodeBlockBody(SelectableTextBlock text, string codeText)
+    {
+        var icon = new PathIcon { Data = IconGeometries.Copy };
+        var copy = new Button
+        {
+            Classes = { "code-copy" },
+            Content = icon,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(4),
+        };
+        ToolTip.SetTip(copy, "复制这段代码");
+
+        var busy = false;
+        copy.Click += async (_, _) =>
+        {
+            if (busy)
+            {
+                return;
+            }
+
+            busy = true;
+            var copied = await ClipboardService.SetTextAsync(codeText);
+            copy.Content = copied ? "已复制" : "复制失败";
+            await Task.Delay(1600);
+            copy.Content = icon;
+            busy = false;
+        };
+
+        return new Panel { Children = { text, copy } };
     }
 
     private void AddHeading(string text, int level)

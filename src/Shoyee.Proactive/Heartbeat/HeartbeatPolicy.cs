@@ -65,6 +65,36 @@ public static class HeartbeatPolicy
             : localTime >= start || localTime < end;
     }
 
+    /// <summary>
+    /// 只读判定当前所处分区（不涨思念、不掷骰子）；<c>/heartbeat</c> 用它展示体检结果。
+    /// 规则与 <see cref="Decide"/> 的前半段保持一致。
+    /// </summary>
+    /// <param name="localTime">当前本地时间（判静默时段）。</param>
+    /// <param name="idleMinutes">距上次互动的分钟数。</param>
+    /// <param name="options">心跳配置。</param>
+    public static HeartbeatZone ClassifyZone(TimeOnly localTime, int idleMinutes, HeartbeatOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!options.Enabled)
+        {
+            return HeartbeatZone.Disabled;
+        }
+
+        if (IsQuietHours(localTime, options))
+        {
+            return HeartbeatZone.QuietHours;
+        }
+
+        var hot = Math.Max(0, options.HotZoneMinutes);
+        var cold = Math.Max(hot, options.CooldownMinutes);
+        if (idleMinutes < hot)
+        {
+            return HeartbeatZone.Hot;
+        }
+
+        return idleMinutes < cold ? HeartbeatZone.Warm : HeartbeatZone.Cold;
+    }
+
     /// <summary>判定这一次心跳。</summary>
     /// <param name="localTime">当前本地时间（判静默时段）。</param>
     /// <param name="idleMinutes">距上次互动的分钟数（跨模式跨渠道）。</param>
@@ -81,21 +111,10 @@ public static class HeartbeatPolicy
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(next);
 
-        if (!options.Enabled)
+        var zone = ClassifyZone(localTime, idleMinutes, options);
+        if (zone != HeartbeatZone.Warm && zone != HeartbeatZone.Cold)
         {
-            return new HeartbeatDecision(HeartbeatZone.Disabled, longing, false);
-        }
-
-        if (IsQuietHours(localTime, options))
-        {
-            return new HeartbeatDecision(HeartbeatZone.QuietHours, longing, false);
-        }
-
-        var hot = Math.Max(0, options.HotZoneMinutes);
-        var cold = Math.Max(hot, options.CooldownMinutes);
-        if (idleMinutes < hot)
-        {
-            return new HeartbeatDecision(HeartbeatZone.Hot, longing, false);
+            return new HeartbeatDecision(zone, longing, false);
         }
 
         var cap = Math.Max(1, options.LongingCap);
@@ -104,7 +123,7 @@ public static class HeartbeatPolicy
             0,
             cap);
 
-        if (idleMinutes < cold)
+        if (zone == HeartbeatZone.Warm)
         {
             return new HeartbeatDecision(HeartbeatZone.Warm, increased, false);
         }

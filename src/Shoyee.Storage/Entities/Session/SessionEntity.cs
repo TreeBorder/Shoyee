@@ -34,4 +34,10 @@ public sealed class SessionEntity
 
     /// <summary>是否归档。</summary>
     public bool Archived { get; set; }
+
+    /// <summary>是否置顶（列表里排最前）。</summary>
+    public bool Pinned { get; set; }
+
+    /// <summary>是否收藏（只做标记，不改变排序）。</summary>
+    public bool Favorite { get; set; }
 }

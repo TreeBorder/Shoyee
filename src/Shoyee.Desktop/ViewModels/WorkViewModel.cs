@@ -24,6 +24,12 @@ public partial class WorkViewModel : ConversationLayoutViewModel
     private readonly SynchronizationContext? _uiContext = SynchronizationContext.Current;
 
     private SessionTimeFilter _filter = SessionTimeFilter.All;
+
+    /// <summary>新对话草稿态：还没落库，发第一条消息时才建会话。</summary>
+    private bool _isDraft;
+
+    /// <summary>下次选中这个会话时跳过一次历史拉取（刚建的会话，消息已先插进来了）。</summary>
+    private string? _skipLoadSessionId;
     private int _contextLimitTokens = 1_000_000;
     private int _contextUsedTokens;
     private int _bodyTokens;
@@ -196,6 +202,13 @@ public partial class WorkViewModel : ConversationLayoutViewModel
     /// <summary>是否有待审批请求。</summary>
     public bool HasPendingApproval => PendingApproval is not null;
 
+    /// <summary>待确认删除的会话（null = 没在等确认）。</summary>
+    [ObservableProperty]
+    public partial SessionItem? PendingDeleteSession { get; set; }
+
+    /// <summary>是否正在等删除确认。</summary>
+    public bool HasPendingDelete => PendingDeleteSession is not null;
+
     /// <summary>选中的会话。</summary>
     [ObservableProperty]
     public partial SessionItem? SelectedSession { get; set; }
@@ -209,12 +222,18 @@ public partial class WorkViewModel : ConversationLayoutViewModel
     public partial bool IsRightPanelOpen { get; set; }
 
     /// <summary>聊天区标题。</summary>
-    public string HeaderTitle => SelectedSession?.Title ?? "未选择会话";
+    public string HeaderTitle => SelectedSession?.Title ?? (_isDraft ? "新对话" : "未选择会话");
 
     /// <summary>聊天区副标题。</summary>
     public string HeaderSubtitle => SelectedSession is null
-        ? "从左侧选一个会话"
+        ? (_isDraft ? "发一条消息就会创建会话" : "从左侧选一个会话")
         : $"{SelectedSession.Source} · 最后活跃 {SelectedSession.Time} · {SelectedSession.MessageCount} 条消息";
+
+    /// <summary>右键菜单的置顶项文字（随选中项状态变）。</summary>
+    public string PinMenuHeader => SelectedSession?.IsPinned == true ? "取消置顶" : "置顶";
+
+    /// <summary>右键菜单的收藏项文字（随选中项状态变）。</summary>
+    public string FavoriteMenuHeader => SelectedSession?.IsFavorite == true ? "取消收藏" : "收藏";
 
     /// <summary>输入框占位文案。</summary>
     public override string ComposerWatermark => $"说点什么…  {ShortcutHint}";
@@ -390,57 +409,24 @@ public partial class WorkViewModel : ConversationLayoutViewModel
         _ => "全部时间",
     };
 
-    /// <summary>新建会话：连着 daemon 就调 <c>session.create</c>，否则只插一条本地占位。</summary>
+    /// <summary>
+    /// 新建会话：只进「新对话」草稿态，**不落库**——发第一条消息时才调 <c>session.create</c>。
+    /// 否则点开又不说话，列表里会堆一堆空会话（这也正是要加删除的原因）。
+    /// </summary>
     [RelayCommand]
-    private async Task NewSessionAsync()
+    private void NewSession()
     {
-        if (_gateway is { IsConnected: true } gateway)
+        PendingDeleteSession = null;
+        _isDraft = true;
+        if (SelectedSession is null)
         {
-            try
-            {
-                var detail = await gateway.CreateSessionAsync().ConfigureAwait(true);
-                await RefreshSessionsAsync().ConfigureAwait(true);
-                var item = Sessions.FirstOrDefault(candidate => candidate.Id == detail.Id);
-                if (item is null)
-                {
-                    item = DaemonProjection.ToSessionItem(new SessionSummary(
-                        detail.Id,
-                        detail.Mode,
-                        detail.Origin,
-                        detail.LaneId,
-                        detail.Title,
-                        detail.Archived,
-                        detail.CreatedAt,
-                        detail.LastActiveAt,
-                        detail.MessageCount));
-                    Sessions.Insert(0, item);
-                    ApplyFilter();
-                }
-
-                SelectedSession = item;
-                return;
-            }
-            catch (Exception ex) when (ex is DaemonUnavailableException or RpcClientException)
-            {
-                AddSystemRow($"新建会话失败：{Describe(ex)}");
-                return;
-            }
+            // 已经没有选中项时属性不会触发变更，手动走一遍清空逻辑
+            OnSelectedSessionChanged(null);
         }
-
-        var placeholder = new SessionItem
+        else
         {
-            Title = "新的工作会话",
-            Preview = "占位会话 · 连上 daemon 后会调用 session.create",
-            Time = "刚刚",
-            Source = "桌面",
-            MessageCount = 0,
-            CreatedAt = DateTimeOffset.Now,
-            CreatedText = $"{DateTimeOffset.Now:MM-dd HH:mm}",
-            LaneId = "desktop:work",
-        };
-        Sessions.Insert(0, placeholder);
-        ApplyFilter();
-        SelectedSession = placeholder;
+            SelectedSession = null;
+        }
     }
 
     /// <summary>切换会话列表的创建时间筛选。</summary>
@@ -456,11 +442,106 @@ public partial class WorkViewModel : ConversationLayoutViewModel
         }
     }
 
+    /// <summary>点「删除」：先进入确认态（彻底删除不可恢复）。</summary>
+    [RelayCommand]
+    private void RequestDeleteSession()
+        => PendingDeleteSession = SelectedSession is { IsLive: true } session ? session : null;
+
+    /// <summary>取消删除。</summary>
+    [RelayCommand]
+    private void CancelDeleteSession() => PendingDeleteSession = null;
+
+    /// <summary>确认彻底删除：消息与检索索引、框架状态、绑定的 cron 任务一起清掉。</summary>
+    [RelayCommand]
+    private async Task ConfirmDeleteSessionAsync()
+    {
+        var session = PendingDeleteSession;
+        PendingDeleteSession = null;
+        if (session is not { IsLive: true } || _gateway is not { IsConnected: true } gateway)
+        {
+            return;
+        }
+
+        try
+        {
+            await gateway.DeleteSessionAsync(session.Id).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is DaemonUnavailableException or RpcClientException)
+        {
+            AddSystemRow($"删除失败：{Describe(ex)}");
+            return;
+        }
+
+        Sessions.Remove(session);
+        if (ReferenceEquals(SelectedSession, session))
+        {
+            // 让 ApplyFilter 补选下一条（列表空了就是 null）
+            SelectedSession = null;
+        }
+
+        ApplyFilter();
+    }
+
+    /// <summary>置顶 / 取消置顶（右键菜单）。</summary>
+    [RelayCommand]
+    private async Task TogglePinSessionAsync()
+    {
+        var session = SelectedSession;
+        if (session is not { IsLive: true } || _gateway is not { IsConnected: true } gateway)
+        {
+            return;
+        }
+
+        var next = !session.IsPinned;
+        try
+        {
+            await gateway.SetPinnedAsync(session.Id, next).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is DaemonUnavailableException or RpcClientException)
+        {
+            AddSystemRow($"置顶失败：{Describe(ex)}");
+            return;
+        }
+
+        session.IsPinned = next;
+        OnPropertyChanged(nameof(PinMenuHeader));
+        ApplyFilter();
+    }
+
+    /// <summary>收藏 / 取消收藏（右键菜单；只做标记，不改变排序）。</summary>
+    [RelayCommand]
+    private async Task ToggleFavoriteSessionAsync()
+    {
+        var session = SelectedSession;
+        if (session is not { IsLive: true } || _gateway is not { IsConnected: true } gateway)
+        {
+            return;
+        }
+
+        var next = !session.IsFavorite;
+        try
+        {
+            await gateway.SetFavoriteAsync(session.Id, next).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is DaemonUnavailableException or RpcClientException)
+        {
+            AddSystemRow($"收藏失败：{Describe(ex)}");
+            return;
+        }
+
+        session.IsFavorite = next;
+        OnPropertyChanged(nameof(FavoriteMenuHeader));
+        ApplyFilter();
+    }
+
     /// <summary>展开/收起右侧状态栏。</summary>
     [RelayCommand]
     private void ToggleRightPanel() => IsRightPanelOpen = !IsRightPanelOpen;
 
-    /// <summary>发送：真实会话走 <c>turn.send</c>（正文随后由事件流回），否则只做本地回显。</summary>
+    /// <summary>
+    /// 发送：草稿态先建会话（**发第一条消息才落库**），已选会话直接走 <c>turn.send</c>；
+    /// 没连 daemon 时只做本地回显。
+    /// </summary>
     [RelayCommand]
     private async Task SendAsync()
     {
@@ -470,20 +551,59 @@ public partial class WorkViewModel : ConversationLayoutViewModel
             return;
         }
 
-        Draft = "";
-        AppendUserRow(text);
-
-        if (_gateway is { IsConnected: true } gateway && SelectedSession is { IsLive: true } session)
+        if (_gateway is not { IsConnected: true } gateway)
         {
+            Draft = "";
+            AppendUserRow(text);
+            return;
+        }
+
+        SessionItem target;
+        if (SelectedSession is { IsLive: true } live)
+        {
+            target = live;
+        }
+        else if (_isDraft)
+        {
+            // 建会话失败就留着草稿，正文不丢，用户改一下再发即可
             try
             {
-                await gateway.SendTurnAsync(session.Id, text).ConfigureAwait(true);
+                target = await CreateDraftSessionAsync(gateway).ConfigureAwait(true);
             }
             catch (Exception ex) when (ex is DaemonUnavailableException or RpcClientException)
             {
-                AddSystemRow($"发送失败：{Describe(ex)}");
+                AddSystemRow($"新建会话失败：{Describe(ex)}");
+                return;
             }
         }
+        else
+        {
+            return;
+        }
+
+        Draft = "";
+        AppendUserRow(text);
+
+        try
+        {
+            await gateway.SendTurnAsync(target.Id, text).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is DaemonUnavailableException or RpcClientException)
+        {
+            AddSystemRow($"发送失败：{Describe(ex)}");
+        }
+    }
+
+    /// <summary>草稿态 → 真开会话：调 <c>session.create</c>、插进列表并选中。</summary>
+    private async Task<SessionItem> CreateDraftSessionAsync(IWorkChatGateway gateway)
+    {
+        var detail = await gateway.CreateSessionAsync().ConfigureAwait(true);
+        var item = DaemonProjection.ToSessionItem(detail);
+        Sessions.Insert(0, item);
+        ApplyFilter();
+        _skipLoadSessionId = item.Id;
+        SelectedSession = item;
+        return item;
     }
 
     /// <summary>终止当前轮：停就停，连已合并但还没开跑的消息一起丢掉。</summary>
@@ -658,6 +778,12 @@ public partial class WorkViewModel : ConversationLayoutViewModel
             VisibleSessions.Add(session);
         }
 
+        // 草稿态不自动选中：新对话要等发了第一条消息才存在
+        if (_isDraft)
+        {
+            return;
+        }
+
         if (SelectedSession is null || !VisibleSessions.Contains(SelectedSession))
         {
             SelectedSession = VisibleSessions.FirstOrDefault();
@@ -667,8 +793,17 @@ public partial class WorkViewModel : ConversationLayoutViewModel
     partial void OnPendingApprovalChanged(ApprovalPromptItem? value)
         => OnPropertyChanged(nameof(HasPendingApproval));
 
+    partial void OnPendingDeleteSessionChanged(SessionItem? value)
+        => OnPropertyChanged(nameof(HasPendingDelete));
+
     partial void OnSelectedSessionChanged(SessionItem? value)
     {
+        if (value is not null)
+        {
+            // 选中真实会话 = 草稿态结束
+            _isDraft = false;
+        }
+
         Messages.Clear();
         if (value is not null)
         {
@@ -691,10 +826,21 @@ public partial class WorkViewModel : ConversationLayoutViewModel
         OnPropertyChanged(nameof(HeaderTitle));
         OnPropertyChanged(nameof(HeaderSubtitle));
         OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(PinMenuHeader));
+        OnPropertyChanged(nameof(FavoriteMenuHeader));
 
         if (value is { IsLive: true })
         {
-            _ = LoadSessionMessagesAsync(value);
+            // 刚建的会话是空的，但这一轮的用户消息已经先插进来了；
+            // 这次拉取回来会把 Messages 清空，所以只跳过这一次。
+            if (string.Equals(_skipLoadSessionId, value.Id, StringComparison.Ordinal))
+            {
+                _skipLoadSessionId = null;
+            }
+            else
+            {
+                _ = LoadSessionMessagesAsync(value);
+            }
         }
     }
 

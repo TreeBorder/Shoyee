@@ -30,6 +30,23 @@ public interface IWorkChatGateway
     /// <param name="cancellationToken">取消令牌。</param>
     Task<SessionDetail> CreateSessionAsync(string? title = null, CancellationToken cancellationToken = default);
 
+    /// <summary>彻底删除会话（连消息与检索索引，不可恢复）。</summary>
+    /// <param name="sessionId">会话 id。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default);
+
+    /// <summary>置顶 / 取消置顶。</summary>
+    /// <param name="sessionId">会话 id。</param>
+    /// <param name="pinned">目标状态。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default);
+
+    /// <summary>收藏 / 取消收藏（只做标记）。</summary>
+    /// <param name="sessionId">会话 id。</param>
+    /// <param name="favorite">目标状态。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default);
+
     /// <summary>发一轮，返回 turnId。</summary>
     /// <param name="sessionId">会话 id。</param>
     /// <param name="text">正文。</param>

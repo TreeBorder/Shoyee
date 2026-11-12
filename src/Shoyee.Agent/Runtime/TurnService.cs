@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -41,6 +42,7 @@ public sealed class TurnService : ITurnService, ITurnDrain
     private readonly IAttachmentAnalyzer? _analyzer;
     private readonly IRoundRepository? _rounds;
     private readonly IMessageRepository? _messages;
+    private readonly IStateRepository? _states;
     private readonly ILogger<TurnService> _logger;
     private readonly TimeProvider _clock;
     private readonly Func<string> _newId;
@@ -79,6 +81,7 @@ public sealed class TurnService : ITurnService, ITurnDrain
     /// <param name="analyzer">入站附件自动分析（可空 = 不分析，只把路径交给模型）。</param>
     /// <param name="rounds">RP 轮次仓库（<see cref="AppendSpokenAsync"/> 用；可空 = 该能力不可用）。</param>
     /// <param name="messages">消息投影仓库（<see cref="AppendSpokenAsync"/> 取 messageId / 事件；可空）。</param>
+    /// <param name="states">状态仓库（记用户最后一条消息时间；可空 = 不记，心跳只看不到互动）。</param>
     public TurnService(
         ISessionRepository sessions,
         ILaneRepository lanes,
@@ -94,7 +97,8 @@ public sealed class TurnService : ITurnService, ITurnDrain
         Func<string>? newId = null,
         IAttachmentAnalyzer? analyzer = null,
         IRoundRepository? rounds = null,
-        IMessageRepository? messages = null)
+        IMessageRepository? messages = null,
+        IStateRepository? states = null)
     {
         ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(lanes);
@@ -114,6 +118,7 @@ public sealed class TurnService : ITurnService, ITurnDrain
         _analyzer = analyzer;
         _rounds = rounds;
         _messages = messages;
+        _states = states;
         _logger = logger ?? NullLogger<TurnService>.Instance;
         _clock = clock ?? TimeProvider.System;
         _newId = newId ?? (static () => "trn_" + Guid.NewGuid().ToString("N"));
@@ -519,6 +524,12 @@ public sealed class TurnService : ITurnService, ITurnDrain
             acquired = true;
             _currentTurnByKey[turn.SessionKey] = turn.TurnId;
 
+            // 用户真的说话了才算互动：心跳/cron/后台回执是系统注入，不重置心跳冷却。
+            if (!turn.SystemInput)
+            {
+                await RecordUserMessageAsync(turn).ConfigureAwait(false);
+            }
+
             await PublishAsync(turn, RpcEvents.TurnStarted, new TurnStartedEvent(
                     turn.TurnId, turn.EventSessionId, turn.LaneId, turn.ReplyTarget))
                 .ConfigureAwait(false);
@@ -693,6 +704,42 @@ public sealed class TurnService : ITurnService, ITurnDrain
             {
                 _ = RunAsync(next);
             }
+        }
+    }
+
+    /// <summary>
+    /// 记下「用户最后一条消息的时间」：两种模式共用状态表里的一行，
+    /// 心跳据此算闲置，不依赖 Lane/session 是否被 touch。失败只记日志，不能拦对话。
+    /// </summary>
+    private async Task RecordUserMessageAsync(ActiveTurn turn)
+    {
+        if (_states is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var now = _clock.GetUtcNow();
+            await _states
+                .UpsertAsync(
+                    new StateRecord(
+                        StateKeys.LastUserMessageAt,
+                        "最后互动",
+                        now.ToString("O", CultureInfo.InvariantCulture),
+                        "用户最后一条消息的时间（心跳冷却用，系统维护）",
+                        AgentEditable: false,
+                        now),
+                    turn.Token)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (turn.Token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "记录用户消息时间失败：{TurnId}（{LaneId}）", turn.TurnId, turn.LaneId);
         }
     }
 

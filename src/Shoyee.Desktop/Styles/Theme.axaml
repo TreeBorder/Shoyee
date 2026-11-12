@@ -217,6 +217,36 @@
     <Setter Property="Height" Value="14" />
   </Style>
 
+  <!-- 代码块右上角的独立复制按钮：只复制这段代码；常驻但弱化，悬停加亮 -->
+  <Style Selector="Border.code-block Button.code-copy">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="{DynamicResource ScrimBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+
+  <Style Selector="Border.code-block Button.code-copy:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+
+  <Style Selector="Border.code-block Button.code-copy:pointerover">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Border.code-block Button.code-copy PathIcon">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+  </Style>
+
   <!-- 消息头（名字 / 渠道 / 时间）：统一行高与垂直居中，避免三种字号上下飘 -->
   <Style Selector="StackPanel.msg-meta">
     <Setter Property="Height" Value="18" />
@@ -527,6 +557,43 @@
     <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
   </Style>
+
+  <!-- ============ 右键菜单：跟上面的浮层同一套（Panel 底 + 1px 边框 + 12 圆角，项 8 圆角） ============
+       Fluent 默认菜单是系统灰 + 4 圆角 + 14 号字，和本主题不搭；这里按控件属性覆盖，
+       悬停改的是模板里的 PART_LayoutRoot（Avalonia 用 :selected 表示指到的那一项）。 -->
+  <Style Selector="ContextMenu">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="6,5" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}" />
+    <Setter Property="MinWidth" Value="140" />
+  </Style>
+
+  <Style Selector="MenuItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}" />
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+
+  <Style Selector="MenuItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+  </Style>
+
+  <!-- 指到就变亮；菜单项自己写了颜色（危险操作的 DangerBrush 是 local value）时仍然优先 -->
+  <Style Selector="MenuItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+
+  <Style Selector="MenuItem:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+  </Style>
+
+  <!-- 分隔线：菜单里也走全局 Separator（1px + BorderSoftBrush），不另配一套 -->
 
   <!-- 浮在舞台上的返回按钮 -->
   <Style Selector="Button.floating">

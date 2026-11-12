@@ -246,11 +246,21 @@ public sealed class HeartbeatServiceTests : IDisposable
                 "longing", "思念", longing.Value.ToString(), null, false, DateTimeOffset.UtcNow);
         }
 
+        if (lanes.LastInteraction is { } lastInteraction)
+        {
+            states.Rows[StateKeys.LastUserMessageAt] = new StateRecord(
+                StateKeys.LastUserMessageAt,
+                "最后互动",
+                lastInteraction.ToString("O"),
+                null,
+                false,
+                lastInteraction);
+        }
+
         var presenceValue = presence ?? new FakePresence();
         var turns = new RecordingTurnService { Outcome = outcome ?? new TurnOutcome("trn_1", true, "我在呢") };
         var delivery = new RecordingDelivery();
         var service = new HeartbeatService(
-            lanes.Repository,
             states,
             new HeartbeatTargetSelector(lanes.Repository, presenceValue),
             turns,
@@ -281,11 +291,17 @@ public sealed class HeartbeatServiceTests : IDisposable
     /// <summary>包装 <see cref="FakeLaneRepository"/>，以便用例里直接写 Lane 数组。</summary>
     private sealed class LaneStore
     {
+        private readonly LaneRecord[] _lanes;
+
         public LaneStore(params LaneRecord[] lanes)
         {
+            _lanes = lanes;
             Repository = new FakeLaneRepository(lanes);
         }
 
         public FakeLaneRepository Repository { get; }
+
+        /// <summary>用例里用 Lane 的时间代表「用户最后一条消息时间」。</summary>
+        public DateTimeOffset? LastInteraction => _lanes.Max(lane => lane.LastInteractionAt);
     }
 }

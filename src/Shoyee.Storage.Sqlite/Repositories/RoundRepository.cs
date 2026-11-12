@@ -71,6 +71,10 @@ public sealed class RoundRepository : IRoundRepository
                 Content = projection.Content,
                 ToolName = projection.ToolName,
                 AttachmentsJson = AttachmentCodec.Serialize(projection.Attachments),
+                Thinking = projection.Thinking,
+                ToolCallId = projection.ToolCallId,
+                ToolArguments = projection.ToolArguments,
+                ToolResult = projection.ToolResult,
                 CreatedAt = now,
             };
             context.Messages.Add(entity);

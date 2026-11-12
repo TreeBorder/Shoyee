@@ -123,9 +123,11 @@ public partial class RoleplayView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(RoleplayViewModel.PortraitScale))
+        if (e.PropertyName is nameof(RoleplayViewModel.PortraitScale)
+            or nameof(RoleplayViewModel.PortraitBitmap))
         {
-            UpdatePortraitSize();
+            // 位图换绑由 XAML 绑定在同一轮处理；等布局走完再按新图尺寸算比例
+            Dispatcher.UIThread.Post(UpdatePortraitSize, DispatcherPriority.Background);
         }
     }
 

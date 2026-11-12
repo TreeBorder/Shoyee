@@ -47,5 +47,34 @@ public sealed class ModelClientFactoryTests
         Assert.Null(factory.CreateVision());
     }
 
-    private static ModelProfiles Profiles() => new(Endpoint, Endpoint with { ModelId = "small" });
+    [Fact]
+    public void CreateMain_WithFallbacks_ReturnsFallbackClient()
+    {
+        var factory = new ModelClientFactory(Profiles(withFallback: true), _ => "key");
+
+        using var client = factory.CreateMain();
+
+        Assert.IsType<FallbackChatClient>(client);
+    }
+
+    [Fact]
+    public void CreateMain_FallbackKeyMissing_ThrowsWithFallbackEnvName()
+    {
+        var factory = new ModelClientFactory(
+            Profiles(withFallback: true),
+            name => name == "SHOYEE_TEST_FALLBACK_KEY" ? null : "key");
+
+        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateMain());
+
+        Assert.Contains("SHOYEE_TEST_FALLBACK_KEY", error.Message, StringComparison.Ordinal);
+    }
+
+    private static ModelProfiles Profiles(bool withFallback = false)
+        => new(
+            Endpoint,
+            Endpoint with { ModelId = "small" },
+            Vision: null,
+            Fallbacks: withFallback
+                ? [Endpoint with { BaseUrl = "https://api.fallback.com/v1", ModelId = "fallback-model", ApiKeyEnv = "SHOYEE_TEST_FALLBACK_KEY" }]
+                : null);
 }

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Shoyee.Client.Rpc;
@@ -12,6 +13,7 @@ using Shoyee.Contracts.Rpc;
 using Shoyee.Contracts.Text;
 using Shoyee.Desktop.Conversations;
 using Shoyee.Desktop.Rpc;
+using Shoyee.Desktop.Theming;
 using Shoyee.Desktop.ViewModels.Items;
 
 namespace Shoyee.Desktop.ViewModels;
@@ -71,6 +73,7 @@ public partial class RoleplayViewModel : ConversationLayoutViewModel
     /// <summary>装配一个空的角色页（真实内容在连上 daemon 后拉取）。</summary>
     public RoleplayViewModel()
     {
+        PortraitBitmap = PortraitResources.Resolve(null);
         _laneNames[LaneIds.DesktopRoleplay] = "桌面";
         Lanes.Add(new LaneItem
         {
@@ -357,6 +360,20 @@ public partial class RoleplayViewModel : ConversationLayoutViewModel
     /// <summary>立绘大小的显示文案。</summary>
     public string PortraitScaleLabel => $"{Math.Round(PortraitScale * 100)}%";
 
+    /// <summary>立绘文件路径（透明 PNG）；空 = 随包默认立绘。</summary>
+    [ObservableProperty]
+    public partial string? PortraitPath { get; set; }
+
+    /// <summary>当前立绘位图（路径变化时重新解码）。</summary>
+    [ObservableProperty]
+    public partial Bitmap? PortraitBitmap { get; set; }
+
+    /// <summary>图片气泡的「设为立绘」处理器；没注入时不显示按钮。</summary>
+    public Func<ChatMessageItem, Task>? PortraitSetter { get; set; }
+
+    partial void OnPortraitPathChanged(string? value)
+        => PortraitBitmap = PortraitResources.Resolve(value);
+
     /// <summary>角色名。</summary>
     [ObservableProperty]
     public partial string CharacterName { get; set; } = "筱义";
@@ -517,7 +534,9 @@ public partial class RoleplayViewModel : ConversationLayoutViewModel
 
     private void UpdateDialogue()
     {
-        var last = VisibleMessages.LastOrDefault(static message => message.IsAssistant);
+        // 独立的媒体气泡（图/语音）也是助手行，但没有正文，不能顶掉底部台词。
+        var last = VisibleMessages.LastOrDefault(
+            static message => message.IsAssistant && !string.IsNullOrWhiteSpace(message.Text));
         // 底部对话框只显示三行，不必把整段正文塞进去重新排版
         Dialogue = last is null ? "" : ConversationText.Clip(last.Text, 800);
         DialogueMeta = last is null ? "" : $"{last.LaneName ?? CurrentLaneLabel} · {last.Time}";
@@ -1009,40 +1028,22 @@ public partial class RoleplayViewModel : ConversationLayoutViewModel
                     return;
                 }
 
-                // 异步出图不补会话消息：挂回发起它的 camera / gallery 工具行
-                // （工具结果里带了任务 id，按 id 对上是哪一次调用）。
-                if (FindToolRow(e.TaskId) is { } tool)
-                {
-                    var known = tool.Attachments
-                        .Select(static a => a.Path)
-                        .OfType<string>()
-                        .ToHashSet(StringComparer.Ordinal);
-                    var fresh = attachments
-                        .Where(a => a.Path is { Length: > 0 } path && !known.Contains(path))
-                        .ToList();
-                    if (fresh.Count > 0)
-                    {
-                        tool.Attachments = [.. tool.Attachments, .. fresh];
-                        foreach (var attachment in fresh)
-                        {
-                            _ = attachment.LoadImageAsync();
-                        }
-                    }
-
-                    tool.IsExpanded = true;
-                    return;
-                }
-
-                // 找不到工具行（例如旧记录里没有任务 id）：退化成时间线里的临时图片气泡，至少别丢图。
+                // 出图是显示层的一条独立图片气泡，不挂回工具行：
+                // 工具过程默认可以隐藏，图不该跟着一起消失；也不补会话消息（不伪造历史）。
                 var laneId = LaneOf(e.LaneId, e.SessionId);
                 var laneName = _laneNames.GetValueOrDefault(laneId, DesktopLaneName);
                 var time = DateTimeOffset.Now.ToString("HH:mm");
                 foreach (var attachment in attachments)
                 {
+                    if (attachment.Path is not { Length: > 0 } path)
+                    {
+                        continue;
+                    }
+
                     var item = new ChatMessageItem
                     {
                         Kind = ChatEntryKind.Image,
-                        ImageSource = attachment.Path,
+                        ImageSource = path,
                         Time = time,
                         LaneName = laneName,
                     };
@@ -1260,34 +1261,60 @@ public partial class RoleplayViewModel : ConversationLayoutViewModel
 
     private string DesktopLaneName => _laneNames.GetValueOrDefault(LaneIds.DesktopRoleplay, "桌面");
 
-    /// <summary>按异步任务 id 找发起它的工具行（结果文本里带了任务 id）。</summary>
-    private ChatMessageItem? FindToolRow(string taskId)
-    {
-        if (string.IsNullOrWhiteSpace(taskId))
-        {
-            return null;
-        }
-
-        foreach (var row in _laneRows.Values.SelectMany(static rows => rows).Concat(_liveRows))
-        {
-            if (row.Item.IsTool
-                && row.Item.ResultText.Contains(taskId, StringComparison.Ordinal))
-            {
-                return row.Item;
-            }
-        }
-
-        return null;
-    }
-
     private List<RoleplayRow> PrepareRows(IReadOnlyList<RoleplayRow> rows)
     {
+        var prepared = new List<RoleplayRow>(rows.Count);
         foreach (var row in rows)
         {
             PrepareMessage(row.Item);
+            prepared.Add(row);
+
+            // RP 的语音/图走工具产生，但展示上不归工具行：拆成独立气泡，
+            // 这样隐藏「工具过程」时媒体还在（只改显示，不另造消息、不写库）。
+            if (row.Item.IsTool && row.Item.HasAttachments)
+            {
+                prepared.AddRange(TakeMediaRows(row));
+            }
         }
 
-        return rows.ToList();
+        return prepared;
+    }
+
+    /// <summary>
+    /// 把工具行上的媒体附件挪到独立气泡（同一排序键，紧跟工具行之后）。
+    /// 图片走图片气泡（无 padding，只有一圈边框）；语音/文件仍走附件气泡卡片。
+    /// </summary>
+    private IEnumerable<RoleplayRow> TakeMediaRows(RoleplayRow source)
+    {
+        var attachments = source.Item.Attachments;
+        source.Item.Attachments = [];
+        foreach (var attachment in attachments)
+        {
+            if (attachment.IsImage && attachment.Path is { Length: > 0 } path)
+            {
+                var image = new ChatMessageItem
+                {
+                    Kind = ChatEntryKind.Image,
+                    ImageSource = path,
+                    Time = source.Item.Time,
+                    LaneName = source.Item.LaneName,
+                };
+                PrepareMessage(image);
+                _ = image.LoadImageAsync();
+                yield return new RoleplayRow(source.SortKey, image);
+                continue;
+            }
+
+            var media = new ChatMessageItem
+            {
+                Kind = ChatEntryKind.Assistant,
+                Time = source.Item.Time,
+                LaneName = source.Item.LaneName,
+                Attachments = [attachment],
+            };
+            PrepareMessage(media);
+            yield return new RoleplayRow(source.SortKey, media);
+        }
     }
 
     /// <summary>给助手正文挂上「播放」处理器（没连 daemon 时不挂）。</summary>
@@ -1296,6 +1323,12 @@ public partial class RoleplayViewModel : ConversationLayoutViewModel
         if (item.IsAssistant)
         {
             item.SpeechSynthesis = SpeakMessageAsync;
+        }
+
+        // 只有角色页支持「抠图并替换立绘」；工作台不注入，图片气泡上不出现这个按钮
+        if (item.IsImage)
+        {
+            item.PortraitSetter = PortraitSetter;
         }
     }
 

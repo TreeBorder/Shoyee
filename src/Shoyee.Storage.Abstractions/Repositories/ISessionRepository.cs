@@ -45,6 +45,27 @@ public interface ISessionRepository
     /// <summary>归档（不删消息）。</summary>
     Task ArchiveAsync(string sessionId, CancellationToken cancellationToken = default);
 
+    /// <summary>置顶 / 取消置顶。</summary>
+    /// <param name="sessionId">会话 id。</param>
+    /// <param name="pinned">目标状态。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default);
+
+    /// <summary>收藏 / 取消收藏（只做标记，不改变排序）。</summary>
+    /// <param name="sessionId">会话 id。</param>
+    /// <param name="favorite">目标状态。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 彻底删除会话及其框架状态、Lane 指针、绑定的 cron 任务与审批记录。
+    /// 消息投影与 FTS 不在这里删（跨仓储），由调用方先调 <c>IMessageRepository.DeleteSessionAsync</c>。
+    /// 会话不存在时静默返回。
+    /// </summary>
+    /// <param name="sessionId">会话 id。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default);
+
     /// <summary>刷新最后活跃时间。</summary>
     Task TouchAsync(string sessionId, DateTimeOffset at, CancellationToken cancellationToken = default);
 

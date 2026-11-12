@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Extensions.AI;
 using Shoyee.Contracts.Domain;
 using Shoyee.Contracts.Text;
@@ -7,9 +8,13 @@ using Shoyee.Storage.Abstractions;
 namespace Shoyee.Sessions.Roleplay;
 
 /// <summary>
-/// RP 每轮的上下文组装（五区，顺序固定）：
+/// RP 每轮的上下文组装（六区，顺序固定）：
 /// 背景区（<see cref="PromptAssembler.BuildRoleplayBackground"/>）→ 摘要区（全局一份）
-/// → 系统注入区（调用方给的动态段）→ 最近 <see cref="RecentRoundWindow"/> 轮完整过程 → 本轮输入。
+/// → 系统注入区（调用方给的动态段）→ 最近 <see cref="RecentRoundWindow"/> 轮完整过程
+/// → 工作近况区（今天/昨天的工作会话标题与时间）→ 本轮输入。
+///
+/// 工作近况放最后，是因为它只要有新工作会话就会变；放在摘要后面会让每次变化都
+/// 冲掉后面的整段历史前缀。放尾部时它变了只影响最后两条，前面的缓存照常命中。
 ///
 /// RP 只有一条跨 Lane 的连续时间线：窗口按全局轮次号取，不按 Lane 过滤。
 /// 渠道切换时在段首打一个 <c>&lt;Channel&gt;</c> 标记，让模型知道这段话从哪个入口来；
@@ -27,26 +32,31 @@ public sealed class RoleplayContextBuilder
     private readonly IRoundRepository _rounds;
     private readonly ISummaryRepository _summaries;
     private readonly ILaneRepository _lanes;
+    private readonly ISessionRepository _sessions;
 
     /// <summary>创建组装器。</summary>
     /// <param name="personaFiles">工作区人设文件（每轮实时读取）。</param>
     /// <param name="rounds">轮次仓库（RP 全局历史真源）。</param>
     /// <param name="summaries">全局摘要仓库。</param>
     /// <param name="lanes">Lane 仓库（取展示名做渠道标记）。</param>
+    /// <param name="sessions">工作会话仓库（取今天/昨天的会话标题与时间）。</param>
     public RoleplayContextBuilder(
         PersonaFiles personaFiles,
         IRoundRepository rounds,
         ISummaryRepository summaries,
-        ILaneRepository lanes)
+        ILaneRepository lanes,
+        ISessionRepository sessions)
     {
         ArgumentNullException.ThrowIfNull(personaFiles);
         ArgumentNullException.ThrowIfNull(rounds);
         ArgumentNullException.ThrowIfNull(summaries);
         ArgumentNullException.ThrowIfNull(lanes);
+        ArgumentNullException.ThrowIfNull(sessions);
         _personaFiles = personaFiles;
         _rounds = rounds;
         _summaries = summaries;
         _lanes = lanes;
+        _sessions = sessions;
     }
 
     /// <summary>组装一轮 RP 上下文。</summary>
@@ -110,7 +120,15 @@ public sealed class RoleplayContextBuilder
             previousLane = round.LaneId;
         }
 
-        // 5. 本轮输入：发给模型的带当前渠道；落库的只带时间（渠道在组装时按切换注入）
+        // 5. 工作近况区：她要知道用户在工作模式里也一直和她说话，不是没理她。
+        //    放最后：新工作会话出现时只影响这两条，不冲掉前面的历史缓存。
+        var workLog = await BuildWorkLogAsync(now, cancellationToken).ConfigureAwait(false);
+        if (workLog is not null)
+        {
+            messages.Add(new ChatMessage(ChatRole.System, workLog));
+        }
+
+        // 6. 本轮输入：发给模型的带当前渠道；落库的只带时间（渠道在组装时按切换注入）
         var input = BuildInputMessage(userMessage, now, LabelOf(labels, laneId));
         var storedInput = BuildInputMessage(userMessage, now);
         messages.Add(input);
@@ -195,6 +213,49 @@ public sealed class RoleplayContextBuilder
 
     private static string LabelOf(IReadOnlyDictionary<string, string> labels, string laneId)
         => labels.TryGetValue(laneId, out var label) ? label : laneId;
+
+    /// <summary>
+    /// 今天/昨天的工作会话清单（创建时间 + 标题）。只给标题不抄正文：目的是让她知道
+    /// 用户一直在工作模式里跟她说话、在忙什么，而不是失联；细节她想问可以自己查。
+    /// </summary>
+    private async Task<string?> BuildWorkLogAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var todayStart = new DateTimeOffset(now.Date, now.Offset);
+        var windowStart = todayStart.AddDays(-1);
+        var windowEnd = todayStart.AddDays(1);
+
+        // 归档的也算：跨天轮转会把「昨天那个会话」归档，但它正是要展示的昨天对话
+        var sessions = await _sessions
+            .ListAsync(Mode.Work, includeArchived: true, limit: 200, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+        var recent = sessions
+            .Where(session => session.CreatedAt >= windowStart && session.CreatedAt < windowEnd)
+            .OrderBy(session => session.CreatedAt)
+            .ToList();
+        if (recent.Count == 0)
+        {
+            return null;
+        }
+
+        var builder = new StringBuilder();
+        builder.AppendLine("<WorkLog>");
+        builder.AppendLine("以下是用户今天和昨天在工作模式里跟你聊过的会话（他一直在跟你说话，不是没理你）：");
+        // 不写这条约束，模型会把清单当成当轮话题逐条复述（实测每轮重复「你今天做了 X、Y、Z」）。
+        // 清单是背景，不是要她汇报的待办。
+        builder.AppendLine("这些只是背景，不是本轮要回答的内容：不要逐条复述或罗列这些标题，也不要每轮都总结他做过什么。"
+                           + "只有当前话题自然相关时才顺带提一句；多数轮次不必提，宁可不说，也别念清单。");
+        foreach (var session in recent)
+        {
+            var at = session.CreatedAt.ToOffset(now.Offset);
+            var day = at.Date == todayStart.Date ? "今天" : "昨天";
+            var title = string.IsNullOrWhiteSpace(session.Title) ? "未命名会话" : session.Title.Trim();
+            builder.AppendLine($"- {day} {at:HH:mm} {title}");
+        }
+
+        builder.Append("</WorkLog>");
+        return builder.ToString();
+    }
 
     /// <summary>在段首那条 user 文本前打渠道标记；打不上（非纯文本）就单独插一条标记。</summary>
     private static void AppendRoundWithChannelMarker(

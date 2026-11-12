@@ -50,6 +50,26 @@ internal static class RpcHandlers
                 await services.Sessions.ArchiveAsync(call.RequireString("sessionId"), ct).ConfigureAwait(false);
                 return new { };
             },
+            [RpcMethods.SessionDelete] = async (call, ct) =>
+            {
+                RejectWhenStopping(gate);
+                await services.Sessions.DeleteAsync(call.RequireString("sessionId"), ct).ConfigureAwait(false);
+                return new { };
+            },
+            [RpcMethods.SessionPin] = async (call, ct) =>
+            {
+                var request = call.Params<SessionPinRequest>();
+                await services.Sessions.SetPinnedAsync(request.SessionId, request.Pinned, ct)
+                    .ConfigureAwait(false);
+                return new { };
+            },
+            [RpcMethods.SessionFavorite] = async (call, ct) =>
+            {
+                var request = call.Params<SessionFavoriteRequest>();
+                await services.Sessions.SetFavoriteAsync(request.SessionId, request.Favorite, ct)
+                    .ConfigureAwait(false);
+                return new { };
+            },
             [RpcMethods.SessionSetActiveForLane] = async (call, ct) =>
             {
                 var request = call.Params<SessionActiveForLaneRequest>();
@@ -665,7 +685,7 @@ internal static class RpcHandlers
             new HeartbeatPathsDto(
                 Path.Combine(root, ".heartbeat", "prompts.json"),
                 Path.Combine(root, ".heartbeat", "heartbeat.log")),
-            Path.Combine(appData, "logs", "daemon.log"),
+            Path.Combine(appData, "logs", $"daemon-{DateTime.Now:yyyyMMdd}.log"),
             Path.Combine(root, "exports"),
             Path.Combine(appData, "avatars"));
     }

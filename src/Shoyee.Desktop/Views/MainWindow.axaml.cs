@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Shoyee.Desktop.ViewModels;
 using Shoyee.Desktop.ViewModels.Items;
 
@@ -16,6 +18,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Opened += (_, _) => ClipboardService.Attach(Clipboard);
+        SessionList.PointerPressed += OnSessionListPointerPressed;
     }
 
     /// <inheritdoc />
@@ -75,6 +78,25 @@ public partial class MainWindow : Window
         _importWindow = new ImportWindow { DataContext = DataContext };
         _importWindow.Closed += (_, _) => _importWindow = null;
         _importWindow.Show(this);
+    }
+
+    /// <summary>
+    /// 右键先把那一行选中：右键菜单的命令都作用在 <c>SelectedSession</c> 上，
+    /// 不选中就会操作到上一次点开的会话。
+    /// </summary>
+    private void OnSessionListPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(SessionList).Properties.IsRightButtonPressed)
+        {
+            return;
+        }
+
+        if (e.Source is Visual source
+            && source.GetVisualAncestors().OfType<ListBoxItem>().FirstOrDefault() is { } item
+            && item.DataContext is SessionItem session)
+        {
+            SessionList.SelectedItem = session;
+        }
     }
 
     private void TitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)

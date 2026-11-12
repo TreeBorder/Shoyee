@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using Shoyee.Contracts.Rpc;
 using Shoyee.Tools.Composition;
 using Shoyee.Web;
 
@@ -19,7 +20,10 @@ public static class WebTool
     /// <summary>抓取工具名。</summary>
     public const string FetchToolName = "web_fetch";
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = JsonWire.Display.Encoder,
+    };
 
     /// <summary>构建两个网页工具。</summary>
     public static IReadOnlyList<ToolDescriptor> Create(IWebProvider client)

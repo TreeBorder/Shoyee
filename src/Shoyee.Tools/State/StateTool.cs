@@ -46,7 +46,8 @@ public static class StateTool
                 return JsonSerializer.Serialize(
                     all.ToDictionary(
                         static s => s.Key,
-                        static s => new { s.Name, s.Value, s.Description, s.UpdatedAt }));
+                        static s => new { s.Name, s.Value, s.Description, s.UpdatedAt }),
+                    JsonWire.Display);
             },
             new AIFunctionFactoryOptions
             {
@@ -59,8 +60,8 @@ public static class StateTool
             {
                 var state = await states.GetAsync(key, cancellationToken).ConfigureAwait(false);
                 return state is null
-                    ? JsonSerializer.Serialize(new { Message = $"状态 {key} 不存在。" })
-                    : JsonSerializer.Serialize(new { state.Name, state.Value, state.Description, state.UpdatedAt });
+                    ? JsonSerializer.Serialize(new { Message = $"状态 {key} 不存在。" }, JsonWire.Display)
+                    : JsonSerializer.Serialize(new { state.Name, state.Value, state.Description, state.UpdatedAt }, JsonWire.Display);
             },
             new AIFunctionFactoryOptions
             {

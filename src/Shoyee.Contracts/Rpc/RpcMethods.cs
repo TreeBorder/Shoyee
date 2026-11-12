@@ -27,6 +27,15 @@ public static class RpcMethods
     /// <summary>归档会话。</summary>
     public const string SessionArchive = "session.archive";
 
+    /// <summary>彻底删除会话（连消息与检索索引）。</summary>
+    public const string SessionDelete = "session.delete";
+
+    /// <summary>置顶 / 取消置顶。</summary>
+    public const string SessionPin = "session.pin";
+
+    /// <summary>收藏 / 取消收藏。</summary>
+    public const string SessionFavorite = "session.favorite";
+
     /// <summary>把会话设为某 Lane 的当前会话。</summary>
     public const string SessionSetActiveForLane = "session.setActiveForLane";
 

@@ -30,7 +30,28 @@ enum AppPaths {
             .appendingPathComponent("Library/Application Support/Shoyee")
     }
 
-    static var logFile: URL { home.appendingPathComponent("logs/daemon.log") }
+    /// Serilog 按天滚动：daemon-yyyyMMdd.log（保留最近 3 个）。
+    static var logFile: URL {
+        let directory = logDirectory
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd"
+        let today = directory.appendingPathComponent("daemon-\(formatter.string(from: Date())).log")
+        let manager = FileManager.default
+        if manager.fileExists(atPath: today.path) {
+            return today
+        }
+
+        // 跨天/时区边界上取目录里最新的 daemon-*.log，避免菜单指向不存在的文件
+        let files = (try? manager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey]))?
+            .filter { $0.lastPathComponent.hasPrefix("daemon-") && $0.pathExtension == "log" }
+        return files?.max { lhs, rhs in
+            let left = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let right = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return left < right
+        } ?? today
+    }
 
     static var logDirectory: URL { home.appendingPathComponent("logs") }
 

@@ -338,6 +338,14 @@ public sealed class RpcWorkChatTests
 
         public List<(string ApprovalId, ApprovalDecision Decision)> Approvals { get; } = [];
 
+        public List<string> Deleted { get; } = [];
+
+        public List<(string SessionId, bool Pinned)> Pins { get; } = [];
+
+        public List<(string SessionId, bool Favorite)> Favorites { get; } = [];
+
+        public List<SessionDetail> Created { get; } = [];
+
         public event Action<string, JsonElement>? EventReceived;
 
         public Task<IReadOnlyList<SessionSummary>> ListSessionsAsync(CancellationToken cancellationToken = default)
@@ -353,7 +361,41 @@ public sealed class RpcWorkChatTests
         public Task<SessionDetail> CreateSessionAsync(
             string? title = null,
             CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
+        {
+            var detail = new SessionDetail(
+                $"ses_new{Created.Count + 1}",
+                Mode.Work,
+                LaneChannel.Desktop,
+                null,
+                title ?? "新的工作会话",
+                false,
+                DateTimeOffset.Now,
+                DateTimeOffset.Now,
+                0,
+                $"desktop:work:ses_new{Created.Count + 1}",
+                null,
+                false);
+            Created.Add(detail);
+            return Task.FromResult(detail);
+        }
+
+        public Task DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+        {
+            Deleted.Add(sessionId);
+            return Task.CompletedTask;
+        }
+
+        public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+        {
+            Pins.Add((sessionId, pinned));
+            return Task.CompletedTask;
+        }
+
+        public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+        {
+            Favorites.Add((sessionId, favorite));
+            return Task.CompletedTask;
+        }
 
         public Task<string> SendTurnAsync(
             string sessionId,

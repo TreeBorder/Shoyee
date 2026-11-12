@@ -40,6 +40,15 @@ internal sealed class StubSessionService : ISessionService
     public Task ArchiveAsync(string sessionId, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 
+    public Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
     public Task<SessionMessagesResult> GetMessagesAsync(
         string sessionId,
         long? beforeId = null,

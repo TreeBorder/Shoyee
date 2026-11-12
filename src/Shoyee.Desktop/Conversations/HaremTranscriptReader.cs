@@ -202,7 +202,7 @@ internal static partial class HaremTranscriptReader
                 return;
             }
 
-            // 每个换行 / <br/> 拆成多个气泡，Markdown 图片独立成泡。
+            // 空行（双换行）拆成多个气泡，单个换行/<br/> 留在泡内；Markdown 图片独立成泡。
             var bubbles = RoleplayBubbleParser.Split(raw);
             if (bubbles.Count == 0)
             {

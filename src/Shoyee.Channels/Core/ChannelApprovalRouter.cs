@@ -26,7 +26,7 @@ public sealed class ChannelApprovalRouter : ITurnEventSink
     private readonly ReliableDelivery _delivery;
     private readonly ILaneRepository _lanes;
     private readonly IServiceProvider _services;
-    private readonly IReadOnlyDictionary<string, IChannelAdapter> _adapters;
+    private readonly TypingIndicator _typing;
     private readonly ILogger<ChannelApprovalRouter> _logger;
     private readonly ConcurrentDictionary<string, byte> _announced = new(StringComparer.Ordinal);
 
@@ -34,24 +34,24 @@ public sealed class ChannelApprovalRouter : ITurnEventSink
     /// <param name="delivery">出站投递（带台账）。</param>
     /// <param name="lanes">Lane 仓库（取回投地址）。</param>
     /// <param name="services">服务容器（延迟取审批台，避免审批台→事件出口→本类的构造环）。</param>
-    /// <param name="adapters">渠道适配器（停 typing）。</param>
+    /// <param name="typing">「正在输入」持续器（挂起等审批时停、批完继续时恢复）。</param>
     /// <param name="logger">日志。</param>
     public ChannelApprovalRouter(
         ReliableDelivery delivery,
         ILaneRepository lanes,
         IServiceProvider services,
-        IEnumerable<IChannelAdapter> adapters,
+        TypingIndicator typing,
         ILogger<ChannelApprovalRouter> logger)
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(lanes);
         ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(adapters);
+        ArgumentNullException.ThrowIfNull(typing);
         ArgumentNullException.ThrowIfNull(logger);
         _delivery = delivery;
         _lanes = lanes;
         _services = services;
-        _adapters = adapters.ToDictionary(static a => a.LaneId, StringComparer.Ordinal);
+        _typing = typing;
         _logger = logger;
     }
 
@@ -64,6 +64,7 @@ public sealed class ChannelApprovalRouter : ITurnEventSink
         if (eventName == RpcEvents.ApprovalResolved && payload is ApprovalResolvedDto resolved)
         {
             _announced.TryRemove(resolved.ApprovalId, out _);
+            await ResumeTypingAsync(resolved, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -103,7 +104,7 @@ public sealed class ChannelApprovalRouter : ITurnEventSink
         }
 
         var target = lane.LastTarget;
-        await StopTypingAsync(lane.Id, target, cancellationToken).ConfigureAwait(false);
+        await _typing.StopAsync(lane.Id, target, cancellationToken).ConfigureAwait(false);
 
         // RP 的事件 sessionId 是 Lane id 占位；工作模式才是真会话
         var sessionId = string.Equals(request.SessionId, lane.Id, StringComparison.Ordinal)
@@ -120,20 +121,29 @@ public sealed class ChannelApprovalRouter : ITurnEventSink
             fresh.Count);
     }
 
-    private async Task StopTypingAsync(string laneId, string target, CancellationToken cancellationToken)
+    /// <summary>
+    /// 审批批完、轮次继续跑：恢复 typing（挂起等用户时是停着的）。
+    /// 同一会话还有别的待审批批次就继续等，不急着转圈。
+    /// </summary>
+    private async Task ResumeTypingAsync(ApprovalResolvedDto resolved, CancellationToken cancellationToken)
     {
-        if (!_adapters.TryGetValue(laneId, out var adapter) || adapter is not ITypingChannel typing)
+        if (string.IsNullOrWhiteSpace(resolved.LaneId) || string.IsNullOrWhiteSpace(resolved.SessionId))
         {
             return;
         }
 
-        try
+        var approvals = _services.GetRequiredService<IApprovalConsole>();
+        if (approvals.Peek(resolved.SessionId).Count > 0)
         {
-            await typing.StopTypingAsync(target, cancellationToken).ConfigureAwait(false);
+            return;
         }
-        catch (Exception ex)
+
+        var lane = await _lanes.GetAsync(resolved.LaneId, cancellationToken).ConfigureAwait(false);
+        if (lane is null || lane.Channel == LaneChannel.Desktop || string.IsNullOrWhiteSpace(lane.LastTarget))
         {
-            _logger.LogDebug(ex, "停止 typing 失败：{LaneId}", laneId);
+            return;
         }
+
+        _typing.Start(lane.Id, lane.LastTarget);
     }
 }

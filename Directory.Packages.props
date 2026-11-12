@@ -33,6 +33,11 @@
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.13" />
+    <!-- daemon 日志：按天滚动、保留 3 天（不要自己写轮转） -->
+    <PackageVersion Include="Serilog" Version="4.4.0" />
+    <PackageVersion Include="Serilog.Extensions.Hosting" Version="10.0.0" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <!-- 定时任务调度（4.x 合并了 Hosting/DI，只依赖 net10.0） -->
     <PackageVersion Include="Quartz" Version="4.6.2" />
     <!-- 桌面（Avalonia） -->

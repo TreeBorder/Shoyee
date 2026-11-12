@@ -374,8 +374,32 @@
                              Foreground="{DynamicResource TextDimBrush}" />
                 </Border>
               </Button>
+
+              <!-- 角色页专属：抠成透明背景并替换立绘（工作台不注入处理器，不显示） -->
+              <Button Classes="msg-toggle"
+                      HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                      Margin="8"
+                      IsVisible="{Binding CanSetPortrait}"
+                      IsEnabled="{Binding !IsSettingPortrait}"
+                      Command="{Binding SetPortraitCommand}"
+                      ToolTip.Tip="抠图并替换为立绘（纯色背景效果最好）">
+                <Border Background="{DynamicResource ScrimBrush}"
+                        Padding="8,4" CornerRadius="8">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="✂" FontSize="11"
+                               Foreground="{DynamicResource TextDimBrush}" />
+                    <TextBlock Text="{Binding PortraitActionLabel}" FontSize="11"
+                               Foreground="{DynamicResource TextDimBrush}" />
+                  </StackPanel>
+                </Border>
+              </Button>
             </Panel>
           </Border>
+
+          <TextBlock Text="{Binding PortraitStatus}"
+                     IsVisible="{Binding HasPortraitStatus}"
+                     Classes="caption"
+                     TextWrapping="Wrap" />
         </StackPanel>
       </Grid>
 

@@ -64,6 +64,26 @@ public sealed class AppearanceServiceTests
     }
 
     [Fact]
+    public void SavesAndLoadsPortraitPath()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"shoyee-appearance-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new AppearanceService(directory);
+            service.Save(new AppearanceSettings(PortraitPath: "/tmp/portraits/portrait.png"));
+
+            Assert.Equal("/tmp/portraits/portrait.png", service.Load().PortraitPath);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void MigratesOld128kDefaultTo1M()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"shoyee-appearance-{Guid.NewGuid():N}");

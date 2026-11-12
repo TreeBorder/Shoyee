@@ -92,6 +92,37 @@ internal sealed class InMemorySessionRepository : ISessionRepository
         return Task.CompletedTask;
     }
 
+    public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+    {
+        if (_sessions.TryGetValue(sessionId, out var session))
+        {
+            _sessions[sessionId] = session with { Pinned = pinned };
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+    {
+        if (_sessions.TryGetValue(sessionId, out var session))
+        {
+            _sessions[sessionId] = session with { Favorite = favorite };
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        _sessions.Remove(sessionId);
+        foreach (var laneId in _active.Where(pair => pair.Value == sessionId).Select(pair => pair.Key).ToList())
+        {
+            _active.Remove(laneId);
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task TouchAsync(string sessionId, DateTimeOffset at, CancellationToken cancellationToken = default)
     {
         if (_sessions.TryGetValue(sessionId, out var session))

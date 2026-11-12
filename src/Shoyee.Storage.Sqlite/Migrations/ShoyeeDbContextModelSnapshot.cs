@@ -669,6 +669,10 @@ namespace Shoyee.Storage.Sqlite.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("created_at");
 
+                    b.Property<bool>("Favorite")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("favorite");
+
                     b.Property<string>("LaneId")
                         .HasColumnType("TEXT")
                         .HasColumnName("lane_id");
@@ -690,6 +694,10 @@ namespace Shoyee.Storage.Sqlite.Migrations
                     b.Property<string>("ParentSessionId")
                         .HasColumnType("TEXT")
                         .HasColumnName("parent_session_id");
+
+                    b.Property<bool>("Pinned")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("pinned");
 
                     b.Property<string>("SessionKey")
                         .IsRequired()

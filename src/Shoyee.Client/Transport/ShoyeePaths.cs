@@ -41,8 +41,8 @@ public sealed class ShoyeePaths
     /// <summary>日志目录。</summary>
     public string LogDirectory => Path.Combine(AppDataRoot, "logs");
 
-    /// <summary>daemon 日志文件。</summary>
-    public string LogPath => Path.Combine(LogDirectory, "daemon.log");
+    /// <summary>daemon 当天的日志文件（Serilog 按天滚动：<c>daemon-yyyyMMdd.log</c>，保留 3 天）。</summary>
+    public string LogPath => Path.Combine(LogDirectory, $"daemon-{DateTime.Now:yyyyMMdd}.log");
 
     /// <summary>创建运行目录并收到 0700。</summary>
     public void EnsureRunDirectory()

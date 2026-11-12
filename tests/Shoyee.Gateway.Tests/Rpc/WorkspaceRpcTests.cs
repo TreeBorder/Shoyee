@@ -29,7 +29,7 @@ public sealed class WorkspaceRpcTests
             Path.Combine(bed.Root, ".heartbeat", "prompts.json"),
             result.Heartbeat.Prompts);
         Assert.Equal(
-            Path.Combine(bed.Paths.AppDataRoot, "logs", "daemon.log"),
+            Path.Combine(bed.Paths.AppDataRoot, "logs", $"daemon-{DateTime.Now:yyyyMMdd}.log"),
             result.DaemonLog);
         Assert.Equal(Path.Combine(bed.Paths.AppDataRoot, "avatars"), result.Avatars);
     }

@@ -19,6 +19,7 @@ public static class ServiceExtensions
     {
         services.TryAddSingleton<IInboundAttachmentStore, InboundAttachmentStore>();
         services.TryAddSingleton(_ => new InboundDeduper());
+        services.TryAddSingleton<TypingIndicator>();
         services.TryAddSingleton<ReliableDelivery>();
         services.TryAddSingleton<IOutboundDelivery>(static sp => sp.GetRequiredService<ReliableDelivery>());
         services.TryAddSingleton<ChannelReplyRouter>();

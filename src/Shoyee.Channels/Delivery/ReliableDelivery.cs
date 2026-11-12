@@ -65,7 +65,7 @@ public sealed class ReliableDelivery : IOutboundDelivery
 
     /// <summary>
     /// 发一条文本；失败挂账待补发。
-    /// RP Lane（Mattermost 等，微信除外）按单个换行拆成多条消息，每条独立挂账/重试；
+    /// RP Lane（Mattermost 等，微信除外）按空行（双换行）拆成多条消息，每条独立挂账/重试；
     /// 工作 Lane 保持整条发送。
     /// </summary>
     /// <param name="laneId">目标 Lane。</param>
@@ -96,8 +96,8 @@ public sealed class ReliableDelivery : IOutboundDelivery
     }
 
     /// <summary>
-    /// RP Lane 按单个换行拆消息；微信和拿不到 Lane 时不拆。
-    /// 没有换行/<c>&lt;br/&gt;</c> 的正文直接原样返回，不查库。
+    /// RP Lane 按空行（双换行）拆消息；微信和拿不到 Lane 时不拆。
+    /// 没有空行/<c>&lt;br/&gt;</c> 的正文直接原样返回，不查库。
     /// </summary>
     private async Task<IReadOnlyList<string>> SplitForRoleplayAsync(
         string laneId,

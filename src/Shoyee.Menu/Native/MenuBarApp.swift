@@ -215,6 +215,16 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openLog() {
         let manager = FileManager.default
         if manager.fileExists(atPath: AppPaths.logFile.path) {
+            // 超大日志交给默认编辑器会卡死整机（轮转上线前留下的旧文件仍可能很大）。
+            // 超过 20MiB 只打开目录并提示，让用户自己挑备份或 tail。
+            let attrs = try? manager.attributesOfItem(atPath: AppPaths.logFile.path)
+            let size = (attrs?[.size] as? NSNumber)?.int64Value
+            if let size, size > 20 * 1024 * 1024 {
+                NSWorkspace.shared.open(AppPaths.logDirectory)
+                lastAction = "日志过大（\(size / 1024 / 1024) MiB），已打开目录"
+                rebuild()
+                return
+            }
             NSWorkspace.shared.open(AppPaths.logFile)
             return
         }

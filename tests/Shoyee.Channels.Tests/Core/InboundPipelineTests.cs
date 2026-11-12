@@ -162,15 +162,19 @@ public sealed class InboundPipelineTests
     }
 
     [Fact]
-    public async Task UnknownSlashCommand_PassesThroughAsMessage()
+    public async Task UnknownSlashCommand_IsIntercepted_NotSentToAgent()
     {
         var (pipeline, turns, _, lanes, senders) = Create();
         lanes.Seed(Lane(RoleplayLane, Mode.Roleplay));
 
         await pipeline.OnInboundAsync(Message(RoleplayLane, text: "/volumes 里有什么"));
 
-        Assert.Equal("/volumes 里有什么", Assert.Single(turns.Requests).Text);
-        Assert.Empty(senders[RoleplayLane].Texts);
+        // 不存在的指令不进模型，直接回 /help 提示
+        Assert.Empty(turns.Requests);
+        var (target, text) = Assert.Single(senders[RoleplayLane].Texts);
+        Assert.Equal("mm:channel:c1:root", target);
+        Assert.Contains("没有指令", text);
+        Assert.Contains("/help", text);
     }
 
     private static (InboundPipeline Pipeline, StubTurnService Turns, StubSessionService Sessions,
@@ -199,7 +203,7 @@ public sealed class InboundPipelineTests
             turns,
             delivery,
             new CommandRouter([new EchoCommand()]),
-            [],
+            new TypingIndicator([], NullLogger<TypingIndicator>.Instance),
             new InboundDeduper(),
             NullLogger<InboundPipeline>.Instance);
 

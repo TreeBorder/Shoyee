@@ -240,6 +240,78 @@ public sealed class RpcRoleplayChatTests
     }
 
     [Fact]
+    public void ToolMediaBecomesIndependentBubbleEvenWhenToolsHidden()
+    {
+        var gateway = new FakeRoleplayGateway();
+        gateway.Status = StatusWithTwoLanes();
+        gateway.Messages[LaneIds.DesktopRoleplay] = new SessionMessagesResult(
+        [
+            new MessageView(
+                1,
+                1,
+                MessageRole.Assistant,
+                MessageKind.ToolCall,
+                "",
+                "gallery",
+                DateTimeOffset.Now,
+                null,
+                ToolCallId: "call_1",
+                ToolArguments: "{}"),
+            new MessageView(
+                2,
+                1,
+                MessageRole.Tool,
+                MessageKind.ToolResult,
+                "",
+                null,
+                DateTimeOffset.Now,
+                [new MessageAttachment("/tmp/photo.png", "photo.png", "image/png", 10, AttachmentKind.Image)],
+                ToolCallId: "call_1",
+                ToolResult: "已从相册发送照片（任务 task_1）"),
+            new MessageView(
+                3,
+                1,
+                MessageRole.Assistant,
+                MessageKind.Text,
+                "图在路上",
+                null,
+                DateTimeOffset.Now,
+                null),
+        ], false);
+
+        var viewModel = new RoleplayViewModel { ShowToolCalls = false };
+        viewModel.AttachGateway(gateway);
+
+        Assert.DoesNotContain(viewModel.VisibleMessages, message => message.IsTool);
+        var media = Assert.Single(viewModel.VisibleMessages, message => message.IsImage);
+        Assert.Equal("/tmp/photo.png", media.ImageSource);
+        Assert.Contains(viewModel.VisibleMessages, message => message.Text == "图在路上");
+        Assert.Equal("图在路上", viewModel.Dialogue);
+    }
+
+    [Fact]
+    public void PhotoReadyAddsIndependentImageBubbleWhenToolsHidden()
+    {
+        var gateway = new FakeRoleplayGateway();
+        gateway.Status = StatusWithTwoLanes();
+        gateway.Messages[LaneIds.DesktopRoleplay] = new SessionMessagesResult([], false);
+
+        var viewModel = new RoleplayViewModel { ShowToolCalls = false };
+        viewModel.AttachGateway(gateway);
+
+        gateway.Raise(
+            RpcEvents.PhotoReady,
+            new PhotoReadyEvent(
+                "task_1",
+                null,
+                [new PhotoAssetView("/tmp/photo.png", "image/png", 10)],
+                LaneId: LaneIds.DesktopRoleplay));
+
+        var image = Assert.Single(viewModel.VisibleMessages, message => message.IsImage);
+        Assert.Equal("/tmp/photo.png", image.ImageSource);
+    }
+
+    [Fact]
     public void ProjectsStatesAndAppliesStateUpdates()
     {
         var gateway = new FakeRoleplayGateway();

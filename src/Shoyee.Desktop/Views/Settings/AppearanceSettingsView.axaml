@@ -99,6 +99,18 @@
             <TextBlock Text="1.0 为标准；竖屏窗口也按这个倍率缩放。"
                        Classes="caption" />
           </StackPanel>
+
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="立绘图片" Classes="label" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="恢复默认" Classes="pill"
+                      IsVisible="{Binding HasCustomPortrait}"
+                      Command="{Binding ResetPortraitCommand}" />
+            </Grid>
+            <TextBlock Text="{Binding PortraitLabel}" Classes="caption" />
+            <TextBlock Text="在角色模式的图片气泡上点「设为立绘」：抠掉背景后保存到本机应用数据，原图不动。"
+                       Classes="caption" TextWrapping="Wrap" />
+          </StackPanel>
         </StackPanel>
       </Border>
 

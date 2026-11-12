@@ -25,7 +25,7 @@ public sealed class InboundPipeline : IInboundSink
     private readonly ITurnService _turns;
     private readonly ReliableDelivery _delivery;
     private readonly CommandRouter _commands;
-    private readonly IReadOnlyDictionary<string, IChannelAdapter> _adapters;
+    private readonly TypingIndicator _typing;
     private readonly InboundDeduper _deduper;
     private readonly ILogger<InboundPipeline> _logger;
 
@@ -35,7 +35,7 @@ public sealed class InboundPipeline : IInboundSink
     /// <param name="turns">轮次服务。</param>
     /// <param name="delivery">出站投递（失败提示）。</param>
     /// <param name="commands">预置指令路由（/approve /reject /stop /help 不进模型）。</param>
-    /// <param name="adapters">渠道适配器（只用来发 typing）。</param>
+    /// <param name="typing">「正在输入」持续器。</param>
     /// <param name="deduper">入站去重。</param>
     /// <param name="logger">日志。</param>
     public InboundPipeline(
@@ -44,7 +44,7 @@ public sealed class InboundPipeline : IInboundSink
         ITurnService turns,
         ReliableDelivery delivery,
         CommandRouter commands,
-        IEnumerable<IChannelAdapter> adapters,
+        TypingIndicator typing,
         InboundDeduper deduper,
         ILogger<InboundPipeline> logger)
     {
@@ -53,7 +53,7 @@ public sealed class InboundPipeline : IInboundSink
         ArgumentNullException.ThrowIfNull(turns);
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(commands);
-        ArgumentNullException.ThrowIfNull(adapters);
+        ArgumentNullException.ThrowIfNull(typing);
         ArgumentNullException.ThrowIfNull(deduper);
         ArgumentNullException.ThrowIfNull(logger);
         _lanes = lanes;
@@ -61,7 +61,7 @@ public sealed class InboundPipeline : IInboundSink
         _turns = turns;
         _delivery = delivery;
         _commands = commands;
-        _adapters = adapters.ToDictionary(static a => a.LaneId, StringComparer.Ordinal);
+        _typing = typing;
         _deduper = deduper;
         _logger = logger;
     }
@@ -95,14 +95,24 @@ public sealed class InboundPipeline : IInboundSink
             // 用户来消息 = 发送窗口可能刚打开（微信）；把挂着的补发掉，再处理这一条
             await _delivery.FlushLaneAsync(message.LaneId, cancellationToken).ConfigureAwait(false);
 
-            // 预置指令是确定性入口：/approve /reject 必须在进模型之前截住，否则会被当成普通聊天
-            if (_commands.IsKnownCommand(message.Text))
+            // 预置指令是确定性入口：/approve /reject 必须在进模型之前截住，否则会被当成普通聊天。
+            // 斜杠开头的消息一律不进模型——不存在的指令回 /help 提示，别让智能体替人「解释」指令。
+            if (CommandRouter.IsCommand(message.Text))
             {
-                await DispatchCommandAsync(lane, message, cancellationToken).ConfigureAwait(false);
+                if (_commands.IsKnownCommand(message.Text))
+                {
+                    await DispatchCommandAsync(lane, message, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await ReplyUnknownCommandAsync(lane, message, cancellationToken).ConfigureAwait(false);
+                }
+
                 return;
             }
 
-            SendTyping(message);
+            // 立刻显示「正在输入」；轮次结束前由 TypingIndicator 持续刷新（渠道几秒就过期）
+            _typing.Start(message.LaneId, message.Target);
 
             var text = message.Text;
             var attachments = ToAttachments(message.Attachments);
@@ -170,6 +180,32 @@ public sealed class InboundPipeline : IInboundSink
             .ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 斜杠开头但没注册的指令：确定性回一句，**绝不进模型**。
+    /// 聊天里真要发以斜杠开头的内容，去掉斜杠再发即可。
+    /// </summary>
+    private async Task ReplyUnknownCommandAsync(
+        LaneRecord lane,
+        InboundMessage message,
+        CancellationToken cancellationToken)
+    {
+        var isWork = lane.Mode == Mode.Work;
+        var name = CommandRouter.ParseCommandName(message.Text);
+        var text = name.Length == 0
+            ? "🤔 斜杠后面是空的；/help 看可用指令。"
+            : $"🤔 没有指令 /{name}；/help 看可用的。要聊这个内容，去掉开头的斜杠再发一次。";
+
+        await _delivery
+            .SendTextAsync(
+                lane.Id,
+                isWork ? lane.ActiveSessionId : null,
+                message.Target,
+                text,
+                cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        _logger.LogInformation("未知指令 /{Command}：{LaneId}", name, lane.Id);
+    }
+
     /// <summary>工作模式：取 Lane 的当前会话；没有就建一个并设为当前。</summary>
     private async Task<string> ResolveWorkSessionAsync(LaneRecord lane, CancellationToken cancellationToken)
     {
@@ -208,29 +244,13 @@ public sealed class InboundPipeline : IInboundSink
                 })).ToList()
             : null;
 
-    /// <summary>typing 是锦上添花：失败只记日志，不挡这一轮。</summary>
-    private void SendTyping(InboundMessage message)
-    {
-        if (!_adapters.TryGetValue(message.LaneId, out var adapter) || adapter is not ITypingChannel typing)
-        {
-            return;
-        }
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await typing.SendTypingAsync(message.Target, CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "typing 信号失败：{LaneId}", message.LaneId);
-            }
-        });
-    }
-
     private async Task NotifyFailureAsync(InboundMessage message, string? sessionId, Exception error)
     {
+        // 轮次根本没排上（如会话忙），不会有 turn.failed 事件，typing 得在这里收掉
+        await _typing
+            .StopAsync(message.LaneId, message.Target, CancellationToken.None)
+            .ConfigureAwait(false);
+
         var text = error is RpcException rpc
             ? $"（这一轮没跑起来：{rpc.Message}）"
             : "（这一轮没跑起来，详情见 daemon 日志。）";

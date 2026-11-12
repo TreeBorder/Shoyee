@@ -6,6 +6,7 @@ using Shoyee.Contracts.Domain;
 using Shoyee.Contracts.Dtos;
 using Shoyee.Contracts.Options;
 using Shoyee.Storage.Entities.Channel;
+using Shoyee.Storage.Entities.Ops;
 using Shoyee.Storage.Entities.Session;
 using Shoyee.Storage.Abstractions;
 using Shoyee.Storage.Sqlite;
@@ -202,6 +203,42 @@ public sealed class StorageIntegrationTests : IAsyncLifetime
         Assert.Equal(3, only.Response.Count);
         Assert.Single(only.Response[0].Contents.OfType<FunctionCallContent>());
         Assert.Equal("工作区里有 a.md", only.Response[2].Text);
+    }
+
+    [Fact]
+    public async Task 轮次投影保留工具参数与结果_异步出图能按任务号回写()
+    {
+        var lane = await _fixture.CreateLaneAsync();
+        var request = new[] { new ChatMessage(ChatRole.User, "拍一张") };
+        var response = new[]
+        {
+            new ChatMessage(ChatRole.Assistant, [
+                new TextReasoningContent("先换装再拍照"),
+                new FunctionCallContent("call_cam", "camera", new Dictionary<string, object?> { ["action"] = "standing" }),
+            ]),
+            new ChatMessage(ChatRole.Tool, [new FunctionResultContent("call_cam", "已拍摄并发送照片（任务 task_abc）")]),
+            new ChatMessage(ChatRole.Assistant, "图在路上"),
+        };
+
+        await _fixture.Rounds.AppendAsync(lane, request, response);
+        var page = await _fixture.Messages.GetPageAsync(laneId: lane);
+
+        var call = Assert.Single(page, m => m.Kind == MessageKind.ToolCall);
+        Assert.Equal("camera", call.ToolName);
+        Assert.Equal("call_cam", call.ToolCallId);
+        Assert.Contains("standing", call.ToolArguments!, StringComparison.Ordinal);
+        Assert.Equal("先换装再拍照", call.Thinking);
+
+        var result = Assert.Single(page, m => m.Kind == MessageKind.ToolResult);
+        Assert.Equal("call_cam", result.ToolCallId);
+        Assert.Contains("task_abc", result.ToolResult!, StringComparison.Ordinal);
+
+        // 异步出图靠「工具结果里出现任务号」回写附件；投影没存结果时这里会找不到行
+        var attachment = new MessageAttachment("/tmp/photo.png", "photo.png", "image/png", 10, AttachmentKind.Image);
+        var updated = await _fixture.Messages.AttachToToolResultAsync(lane, "task_abc", [attachment]);
+
+        Assert.NotNull(updated);
+        Assert.Equal("/tmp/photo.png", Assert.Single(updated!.Attachments!).Path);
     }
 
     [Fact]
@@ -691,5 +728,59 @@ public sealed class StorageIntegrationTests : IAsyncLifetime
         var second = await _fixture.Sessions.ListPageAsync(
             Mode.Work, lane, false, first[^1].LastActiveAt, first[^1].Id, 2);
         Assert.Equal([ids[0]], second.Select(s => s.Id));
+    }
+
+    [Fact]
+    public async Task 会话_置顶收藏与彻底删除()
+    {
+        var lane = await _fixture.CreateLaneAsync(Mode.Work, LaneChannel.Mattermost);
+        var now = DateTimeOffset.UtcNow;
+        var id = "ses_" + Guid.NewGuid().ToString("N");
+        await _fixture.Sessions.CreateAsync(new SessionRecord(
+            id, Mode.Work, LaneChannel.Mattermost, lane,
+            "mattermost:dm:x", "要删的会话", null, now, now, false));
+        await _fixture.Sessions.SetActiveForLaneAsync(lane, id);
+
+        await _fixture.Sessions.SetPinnedAsync(id, true);
+        await _fixture.Sessions.SetFavoriteAsync(id, true);
+
+        var flagged = await _fixture.Sessions.GetAsync(id);
+        Assert.True(flagged!.Pinned);
+        Assert.True(flagged.Favorite);
+
+        // 框架状态（主键 + 分区后缀）与绑定的 cron 任务要跟着会话一起走
+        await using (var context = await _fixture.Factory.CreateDbContextAsync())
+        {
+            context.SessionStates.AddRange(
+                new SessionStateEntity { StorageKey = id, StateJson = "{}", UpdatedAt = now },
+                new SessionStateEntity { StorageKey = id + "|k=v", StateJson = "{}", UpdatedAt = now });
+            context.CronJobs.Add(new CronJobEntity
+            {
+                Id = "job_" + id,
+                Name = "绑定任务",
+                Schedule = "every:1h",
+                Payload = "hi",
+                SessionId = id,
+                CreatedAt = now,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await _fixture.Sessions.DeleteAsync(id);
+
+        Assert.Null(await _fixture.Sessions.GetAsync(id));
+        Assert.Null(await _fixture.Sessions.FindActiveAsync(lane));
+
+        await using (var context = await _fixture.Factory.CreateDbContextAsync())
+        {
+            Assert.Equal(
+                0,
+                await context.SessionStates.CountAsync(x =>
+                    x.StorageKey == id || x.StorageKey.StartsWith(id + "|")));
+            Assert.Null(await context.CronJobs.FirstOrDefaultAsync(x => x.Id == "job_" + id));
+        }
+
+        // 删不存在的会话是幂等的
+        await _fixture.Sessions.DeleteAsync(id);
     }
 }

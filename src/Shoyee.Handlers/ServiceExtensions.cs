@@ -25,6 +25,8 @@ public static class ServiceExtensions
         // 事实查询：确定性读取，不问模型（问出来会是角色口吻）
         services.AddSingleton<ICommandHandler, StateCommand>();
         services.AddSingleton<ICommandHandler, CronCommand>();
+        services.AddSingleton<ICommandHandler, StatusCommand>();
+        services.AddSingleton<ICommandHandler, HeartbeatCommand>();
 
         // 必须绕过 LLM 的确定性入口
         services.AddSingleton<ICommandHandler, ApproveCommand>();

@@ -162,6 +162,23 @@ public sealed class SessionService : ISessionService
     }
 
     /// <inheritdoc />
+    public async Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        // 顺序：先踢缓存再删，避免删除期间还有轮次拿旧 session 往里写。
+        // 正在跑的轮次不会被取消（删除不是停止），它最后落的投影会成为孤儿行，重删一次即可清掉。
+        _cache.Evict(sessionId);
+        await _catalog.DeleteAsync(sessionId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+        => _catalog.SetPinnedAsync(sessionId, pinned, cancellationToken);
+
+    /// <inheritdoc />
+    public Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+        => _catalog.SetFavoriteAsync(sessionId, favorite, cancellationToken);
+
+    /// <inheritdoc />
     public Task SetActiveForLaneAsync(
         string sessionId,
         string laneId,

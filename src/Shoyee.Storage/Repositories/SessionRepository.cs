@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Shoyee.Contracts.Domain;
 using Shoyee.Storage.Abstractions;
+using Shoyee.Storage.Entities.Ops;
 using Shoyee.Storage.Entities.Session;
 
 namespace Shoyee.Storage.Repositories;
@@ -141,6 +142,8 @@ public sealed class SessionRepository : ISessionRepository
             CreatedAt = session.CreatedAt == default ? now : session.CreatedAt,
             LastActiveAt = session.LastActiveAt == default ? now : session.LastActiveAt,
             Archived = session.Archived,
+            Pinned = session.Pinned,
+            Favorite = session.Favorite,
         };
         context.Sessions.Add(row);
         await context.SaveChangesAsync(cancellationToken);
@@ -172,6 +175,95 @@ public sealed class SessionRepository : ISessionRepository
         }
 
         row.Archived = true;
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task SetPinnedAsync(string sessionId, bool pinned, CancellationToken cancellationToken = default)
+        => await SetFlagAsync(sessionId, static (row, value) => row.Pinned = value, pinned, cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task SetFavoriteAsync(string sessionId, bool favorite, CancellationToken cancellationToken = default)
+        => await SetFlagAsync(sessionId, static (row, value) => row.Favorite = value, favorite, cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <summary>置顶/收藏共用的单标志写入（会话不存在时静默返回）。</summary>
+    private async Task SetFlagAsync(
+        string sessionId,
+        Action<SessionEntity, bool> apply,
+        bool value,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        var row = await context.Sessions.FirstOrDefaultAsync(x => x.Id == sessionId, cancellationToken);
+        if (row is null)
+        {
+            return;
+        }
+
+        apply(row, value);
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 只清「跟着这条会话走」的数据：框架会话状态、指向它的 Lane 指针、绑到它的 cron 任务
+    /// （含执行台账）与审批记录。消息投影与 FTS 由 <c>IMessageRepository.DeleteSessionAsync</c> 负责，
+    /// 调用方（SessionCatalog）先删消息再删会话——跨仓储没有共同事务，先删消息更安全：
+    /// 中途失败只留下「会话还在但没消息」，重删一次即可。
+    /// </remarks>
+    public async Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+
+        // 指针悬空会让渠道下次入站找不到会话
+        var lanes = await context.Lanes
+            .Where(x => x.ActiveSessionId == sessionId)
+            .ToListAsync(cancellationToken);
+        foreach (var lane in lanes)
+        {
+            lane.ActiveSessionId = null;
+        }
+
+        // 框架会话状态的 storage_key = sessionId，或 sessionId|分区后缀
+        var states = await context.SessionStates
+            .Where(x => x.StorageKey == sessionId || x.StorageKey.StartsWith(sessionId + "|"))
+            .ToListAsync(cancellationToken);
+
+        var jobs = await context.CronJobs
+            .Where(x => x.SessionId == sessionId)
+            .ToListAsync(cancellationToken);
+        var jobIds = jobs.Select(static job => job.Id).ToList();
+        List<CronExecutionEntity> executions = [];
+        if (jobIds.Count > 0)
+        {
+            executions = await context.CronExecutions
+                .Where(x => jobIds.Contains(x.JobId))
+                .ToListAsync(cancellationToken);
+        }
+
+        var approvals = await context.Approvals
+            .Where(x => x.SessionId == sessionId)
+            .ToListAsync(cancellationToken);
+
+        var row = await context.Sessions.FirstOrDefaultAsync(x => x.Id == sessionId, cancellationToken);
+        if (row is null && lanes.Count == 0 && states.Count == 0 && jobs.Count == 0 && approvals.Count == 0)
+        {
+            return;
+        }
+
+        context.SessionStates.RemoveRange(states);
+        context.CronExecutions.RemoveRange(executions);
+        context.CronJobs.RemoveRange(jobs);
+        context.Approvals.RemoveRange(approvals);
+        if (row is not null)
+        {
+            context.Sessions.Remove(row);
+        }
+
         await context.SaveChangesAsync(cancellationToken);
     }
 
@@ -213,5 +305,7 @@ public sealed class SessionRepository : ISessionRepository
         row.ParentSessionId,
         row.CreatedAt,
         row.LastActiveAt,
-        row.Archived);
+        row.Archived,
+        row.Pinned,
+        row.Favorite);
 }

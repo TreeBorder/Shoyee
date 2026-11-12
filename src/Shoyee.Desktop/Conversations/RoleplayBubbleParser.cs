@@ -14,8 +14,9 @@ public readonly record struct RpBubble(string Text, string? ImageSource)
 /// <summary>
 /// 把一条助手回复拆成 RP 气泡。
 ///
-/// 分段规则：<c>&lt;br/&gt;</c> 或**任意一个换行**各成一段（RP 里换行就是换气泡，
-/// 微信渠道另行处理，但 RP 目前不接微信），代码块内部的换行不参与分段。
+/// 分段规则：**空行（双换行）**才分泡；单个换行留在同一气泡里（Markdown 表格、列表
+/// 必须留在同一气泡才渲染得出来）。<c>&lt;br/&gt;</c> 先换成换行，所以一个 <c>&lt;br/&gt;</c>
+/// 是泡内换行，两个连续 <c>&lt;br/&gt;</c> 才分泡。代码块内部的空行不参与分段。
 /// Markdown 图片 <c>![alt](url)</c> 一律独立成图片气泡，正文按原顺序排在图片前后。
 /// </summary>
 internal static partial class RoleplayBubbleParser
@@ -30,7 +31,8 @@ internal static partial class RoleplayBubbleParser
             return [];
         }
 
-        // Harem 用 <br/> 当分段符；CleanHarem 会把它当标签删掉，所以先换成换行。
+        // Harem 用 <br/> 当换行；CleanHarem 会把它当标签删掉，所以先换成换行。
+        // 两个连续 <br/>（或空行）才会分泡，单个仍是泡内换行。
         var text = BreakTagRegex().Replace(raw, "\n");
         text = ConversationText.CleanHarem(text);
 
@@ -66,7 +68,7 @@ internal static partial class RoleplayBubbleParser
     }
 
     /// <summary>
-    /// 按换行分段（单换行也分段），代码块内整段保留。
+    /// 按空行（双换行）分段；单换行保留在段内，代码块内整段保留。
     /// </summary>
     private static List<string> SplitParagraphs(string text)
     {
@@ -132,7 +134,7 @@ internal static partial class RoleplayBubbleParser
     [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
     private static partial Regex BreakTagRegex();
 
-    [GeneratedRegex(@"\r?\n")]
+    [GeneratedRegex(@"\r?\n[ \t]*\r?\n")]
     private static partial Regex ParagraphBreakRegex();
 
     [GeneratedRegex(@"!\[[^\]]*\]\(\s*<?(?<url>[^)\s>]+)>?(?:\s+(?:""[^""]*""|'[^']*'))?\s*\)")]

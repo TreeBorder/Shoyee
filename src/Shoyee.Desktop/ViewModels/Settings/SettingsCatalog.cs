@@ -387,14 +387,14 @@ public static class SettingsCatalog
                     "config.logs",
                     "日志",
                     "daemon 日志路径与尾部内容。",
-                    "logs/daemon.log",
+                    "logs/daemon-yyyyMMdd.log",
                     SettingsPageStatus.Planned,
                     ["日志读取接口或本地直读", "刷新与打开所在目录"],
                     [
                         Group("日志文件", "JSON 行 + 文本混排，按天滚动。",
-                            Field("路径", "~/Library/Application Support/Shoyee/logs/daemon.log", SettingsFieldKind.ReadOnly),
+                            Field("路径", "~/Library/Application Support/Shoyee/logs/daemon-yyyyMMdd.log", SettingsFieldKind.ReadOnly),
                             Field("级别", "information", SettingsFieldKind.Text),
-                            Field("保留天数", "7", SettingsFieldKind.Number)),
+                            Field("保留天数", "3", SettingsFieldKind.Number)),
                         Group("尾部", "接日志读取接口后换成最后 N 行。",
                             Field("最近输出", """
                                 17:24:01 daemon 启动

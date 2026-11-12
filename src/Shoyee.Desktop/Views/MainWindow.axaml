@@ -102,7 +102,7 @@
           </StackPanel>
 
           <!-- 对话列表（折叠时隐藏） -->
-          <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*"
+          <Grid Grid.Row="3" RowDefinitions="Auto,Auto,Auto,*"
                 IsVisible="{Binding !IsSidebarCollapsed}">
             <StackPanel Grid.Row="0" Spacing="8">
               <Separator Margin="10,0,10,0" />
@@ -135,15 +135,54 @@
               </Button>
             </Grid>
 
-            <ListBox Grid.Row="2"
+            <!-- 彻底删除确认（硬删不可恢复，参考定时任务页的确认态） -->
+            <Border Grid.Row="2" Margin="0,0,0,8"
+                    IsVisible="{Binding Work.HasPendingDelete}"
+                    Background="{DynamicResource CardBrush}"
+                    BorderBrush="{DynamicResource DangerBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12" Padding="12,10">
+              <StackPanel Spacing="8">
+                <TextBlock Text="确定删除这个对话？消息与检索索引会一起清掉，不能恢复。"
+                           FontSize="11.5" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="确认删除" Classes="ghost" FontSize="11.5"
+                          Foreground="{DynamicResource DangerBrush}"
+                          Command="{Binding Work.ConfirmDeleteSessionCommand}" />
+                  <Button Content="取消" Classes="ghost" FontSize="11.5"
+                          Command="{Binding Work.CancelDeleteSessionCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <ListBox x:Name="SessionList" Grid.Row="3"
                      ItemsSource="{Binding Work.VisibleSessions}"
                      SelectedItem="{Binding Work.SelectedSession}"
                      SelectionMode="Single">
+              <!-- 右键菜单：右键时 code-behind 先把该行选中，命令都作用在 SelectedSession 上 -->
+              <ListBox.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="{Binding Work.PinMenuHeader}"
+                            Command="{Binding Work.TogglePinSessionCommand}"
+                            IsEnabled="{Binding Work.HasSelection}" />
+                  <MenuItem Header="{Binding Work.FavoriteMenuHeader}"
+                            Command="{Binding Work.ToggleFavoriteSessionCommand}"
+                            IsEnabled="{Binding Work.HasSelection}" />
+                  <Separator />
+                  <MenuItem Header="彻底删除…"
+                            Command="{Binding Work.RequestDeleteSessionCommand}"
+                            IsEnabled="{Binding Work.HasSelection}"
+                            Foreground="{DynamicResource DangerBrush}" />
+                </ContextMenu>
+              </ListBox.ContextMenu>
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="items:SessionItem">
                   <Border Padding="10,8" ToolTip.Tip="{Binding HoverPreview}" ToolTip.ShowDelay="250">
                     <Grid ColumnDefinitions="*,Auto">
                       <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <TextBlock Text="★" FontSize="10" Classes="accent"
+                                   IsVisible="{Binding HasFavorite}" VerticalAlignment="Center"
+                                   ToolTip.Tip="收藏" />
                         <TextBlock Text="✦" FontSize="10" Classes="accent"
                                    IsVisible="{Binding HasPin}" VerticalAlignment="Center"
                                    ToolTip.Tip="置顶" />

@@ -10,6 +10,22 @@ namespace Shoyee.Desktop.Conversations;
 /// </summary>
 public static class DaemonProjection
 {
+    /// <summary>会话详情 → 列表项（新建会话后直接用返回值，不用再拉一遍列表）。</summary>
+    /// <param name="detail">RPC 返回的会话详情。</param>
+    public static SessionItem ToSessionItem(SessionDetail detail)
+        => ToSessionItem(new SessionSummary(
+            detail.Id,
+            detail.Mode,
+            detail.Origin,
+            detail.LaneId,
+            detail.Title,
+            detail.Archived,
+            detail.CreatedAt,
+            detail.LastActiveAt,
+            detail.MessageCount,
+            detail.Pinned,
+            detail.Favorite));
+
     /// <summary>会话列表项。</summary>
     /// <param name="summary">RPC 返回的会话摘要。</param>
     public static SessionItem ToSessionItem(SessionSummary summary)
@@ -26,6 +42,8 @@ public static class DaemonProjection
             Source = origin,
             IsExternal = summary.Origin != LaneChannel.Desktop,
             IsArchived = summary.Archived,
+            IsPinned = summary.Pinned,
+            IsFavorite = summary.Favorite,
             MessageCount = summary.MessageCount,
             // 列表按最后活跃排序（服务端 session.list 的顺序），创建时间单独展示
             CreatedAt = summary.LastActiveAt,

@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- 确定性指令入口（/new /list /resume /title /state /cron /approve /reject /stop /help）：不经 LLM，与工具面分离 -->
+  <!-- 确定性指令入口（/new /list /resume /title /state /status /heartbeat /cron /approve /reject /stop /help）：不经 LLM，与工具面分离 -->
   <ItemGroup>
     <ProjectReference Include="..\Shoyee.Contracts\Shoyee.Contracts.csproj" />
     <!-- /state 与 /cron 只读仓库：Gateway、Tools 同样直连仓储层，不为一次只读查询再包一层契约 -->
     <ProjectReference Include="..\Shoyee.Storage.Abstractions\Shoyee.Storage.Abstractions.csproj" />
+    <!-- /heartbeat 只读复用心跳分区判定，避免在 Handlers 里抄第二份阈值规则 -->
+    <ProjectReference Include="..\Shoyee.Proactive\Shoyee.Proactive.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />

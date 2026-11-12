@@ -3,8 +3,9 @@ namespace Shoyee.Contracts.Abstractions;
 /// <summary>
 /// 可选的 typing 能力：适配器按渠道支持情况实现，管线用它显示「正在输入」。
 ///
-/// 成对调用：回合开始发 <see cref="SendTypingAsync"/>，回合结束（成功/失败）发 <see cref="StopTypingAsync"/>。
-/// 自带过期语义的渠道（如 Mattermost 约 5s）把 Stop 实现成空操作即可。
+/// 调用约定：轮次开始发 <see cref="SendTypingAsync"/>，之后由 <c>TypingIndicator</c>
+/// 按渠道过期节奏反复刷新（Mattermost 约 5s 就过期），轮次结束/挂起审批时发
+/// <see cref="StopTypingAsync"/>(自动过期的渠道实现成空操作即可)。
 /// </summary>
 public interface ITypingChannel
 {

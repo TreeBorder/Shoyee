@@ -81,9 +81,14 @@ public sealed class MarkdownBlockTests
         Assert.Contains("• 第一项", Runs(first));
 
         var code = Assert.IsType<Border>(block.Children[3]);
-        var codeText = Assert.IsType<SelectableTextBlock>(code.Child);
+        var body = Assert.IsType<Panel>(code.Child);
+        var codeText = Assert.IsType<SelectableTextBlock>(body.Children[0]);
         Assert.Equal("var x = 1;", codeText.Text);
         Assert.Contains("Mono", codeText.FontFamily!.Name);
+
+        // 代码框右上角有独立复制按钮（只复制这段代码）
+        var copy = Assert.IsType<Button>(body.Children[1]);
+        Assert.Contains("code-copy", copy.Classes);
     }
 
     [Fact]

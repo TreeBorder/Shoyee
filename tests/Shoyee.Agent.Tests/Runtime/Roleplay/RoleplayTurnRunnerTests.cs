@@ -99,7 +99,7 @@ public sealed class RoleplayTurnRunnerTests : IDisposable
         var recorder = new RoundRecorder(rounds);
         var agent = new RoleplayAgentFactory(client).CreateAgent(recorder);
         var builder = new RoleplayContextBuilder(
-            new PersonaFiles(_root), rounds, summaries, new InMemoryLaneRepository());
+            new PersonaFiles(_root), rounds, summaries, new InMemoryLaneRepository(), new InMemorySessionRepository());
         var summarizer = new RoleplaySummarizer(new PersonaFiles(_root), rounds, summaries);
         return new RoleplayTurnRunner(agent, builder, recorder, summarizer);
     }

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Shoyee.Handlers.Tests;
 
-/// <summary>指令路由：只拦已注册指令，参数解析，未知斜杠放行。</summary>
+/// <summary>指令路由：只认已注册指令，参数解析；未注册的斜杠由入站管线拦截，不进模型。</summary>
 public sealed class CommandRouterTests
 {
     [Theory]
@@ -37,7 +37,7 @@ public sealed class CommandRouterTests
 
         Assert.True(router.IsKnownCommand("/echo 你好"));
         Assert.True(router.IsKnownCommand("/ECHO"));
-        // 未知斜杠当普通消息：聊天里打个路径不该被劫持
+        // 未知斜杠不算已注册指令（入站管线会拦下回提示，不会交给模型）
         Assert.False(router.IsKnownCommand("/volume 你好"));
         Assert.False(router.IsKnownCommand("你好"));
     }
