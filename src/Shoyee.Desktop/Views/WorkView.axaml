@@ -18,6 +18,17 @@
             <TextBlock Text="{Binding HeaderSubtitle}" Classes="caption" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <!-- 继续外部渠道会话时明确标出来源，避免把 Mattermost / 微信会话当成桌面会话 -->
+            <Border IsVisible="{Binding HasExternalChannel}"
+                    Padding="9,4"
+                    CornerRadius="10"
+                    Background="{DynamicResource CardBrush}"
+                    BorderBrush="{DynamicResource AccentBorderBrush}"
+                    BorderThickness="1"
+                    VerticalAlignment="Center">
+              <TextBlock Text="{Binding ExternalChannelNote}" FontSize="11"
+                         TextTrimming="CharacterEllipsis" MaxLines="1" />
+            </Border>
             <Button Content="快照" Classes="ghost" FontSize="11.5" ToolTip.Tip="session.snapshot（占位）" />
             <Button Content="导出" Classes="ghost" FontSize="11.5" ToolTip.Tip="session.export（占位）" />
             <Button Classes="icon"
@@ -29,12 +40,29 @@
         </Grid>
       </Border>
 
-      <ScrollViewer Grid.Row="1" x:Name="MessageScroller" HorizontalScrollBarVisibility="Disabled">
-        <ItemsControl ItemsSource="{Binding VisibleMessages}"
-                      ItemTemplate="{StaticResource ChatMessageTemplate}"
-                      MaxWidth="{Binding ContentMaxWidth}" Margin="24,20,24,8"
-                      HorizontalAlignment="Stretch" />
-      </ScrollViewer>
+      <Grid Grid.Row="1">
+        <ScrollViewer x:Name="MessageScroller" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel MaxWidth="{Binding ContentMaxWidth}" Margin="24,12,24,8"
+                      HorizontalAlignment="Stretch">
+            <!-- 放在内容最顶部：只有翻到顶才点得到，加载后位置不跳 -->
+            <Button IsVisible="{Binding HasOlderMessages}"
+                    Click="OnLoadOlder"
+                    HorizontalAlignment="Center"
+                    Margin="0,0,0,10" Padding="12,5" CornerRadius="999"
+                    Classes="pill" Content="↑ 加载更早的历史" />
+            <ItemsControl ItemsSource="{Binding VisibleMessages}"
+                          ItemTemplate="{StaticResource ChatMessageTemplate}"
+                          HorizontalAlignment="Stretch" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- 不在末尾时提示跳回最新 -->
+        <Button x:Name="JumpToLatestButton" IsVisible="False"
+                Click="OnJumpToLatest"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Margin="0,0,24,16" Padding="12,6" CornerRadius="999"
+                Classes="pill" Content="↓ 跳到最新" />
+      </Grid>
 
       <!-- 输入区 -->
       <Border Grid.Row="2"

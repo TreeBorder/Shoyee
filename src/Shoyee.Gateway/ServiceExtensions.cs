@@ -51,7 +51,8 @@ public static class ServiceExtensions
             sp.GetService<IConfigReloader>(),
             sp.GetService<IToolCatalog>(),
             sp.GetService<IMcpControl>(),
-            sp.GetService<ITurnEventSink>()));
+            sp.GetService<ITurnEventSink>(),
+            sp.GetService<IBoardService>()));
 
         services.TryAddSingleton<RpcDispatcher>();
         services.TryAddSingleton<GatewayHost>();

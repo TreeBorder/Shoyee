@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Shoyee.Desktop.ViewModels"
              xmlns:cron="using:Shoyee.Desktop.ViewModels.Cron"
+             xmlns:board="using:Shoyee.Desktop.ViewModels.Board"
              xmlns:views="using:Shoyee.Desktop.Views"
              x:Class="Shoyee.Desktop.App"
              Name="筱义"
@@ -39,6 +40,18 @@
           <SolidColorBrush x:Key="ScrimBrush" Color="#AA000000" />
           <SolidColorBrush x:Key="ComposerBrush" Color="#17141B" />
 
+          <!-- ComboBox 下拉弹层：Fluent 默认是白底，跟暗色主题不搭 -->
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#17141B" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#2A2430" />
+          <SolidColorBrush x:Key="ComboBoxDropDownForeground" Color="#F4EEF2" />
+          <SolidColorBrush x:Key="ComboBoxItemBackground" Color="Transparent" />
+          <SolidColorBrush x:Key="ComboBoxItemForeground" Color="#F4EEF2" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#2A2430" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#2EE8A2B4" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#2EE8A2B4" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#F4EEF2" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundPointerOver" Color="#F4EEF2" />
+
           <LinearGradientBrush x:Key="StageWashBrush" StartPoint="0%,0%" EndPoint="100%,100%">
             <GradientStop Offset="0" Color="#1B1720" />
             <GradientStop Offset="0.55" Color="#151218" />
@@ -71,6 +84,18 @@
           <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
           <SolidColorBrush x:Key="ComposerBrush" Color="#FFFFFF" />
 
+          <!-- ComboBox 下拉弹层：跟随浅色主题 -->
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FBF8FA" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#EEE3E9" />
+          <SolidColorBrush x:Key="ComboBoxDropDownForeground" Color="#2A222A" />
+          <SolidColorBrush x:Key="ComboBoxItemBackground" Color="Transparent" />
+          <SolidColorBrush x:Key="ComboBoxItemForeground" Color="#2A222A" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#F3EAF0" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#2EE8A2B4" />
+          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#2EE8A2B4" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#2A222A" />
+          <SolidColorBrush x:Key="ComboBoxItemForegroundPointerOver" Color="#2A222A" />
+
           <LinearGradientBrush x:Key="StageWashBrush" StartPoint="0%,0%" EndPoint="100%,100%">
             <GradientStop Offset="0" Color="#F8F5F7" />
             <GradientStop Offset="0.55" Color="#F2EDF0" />
@@ -100,6 +125,9 @@
     </DataTemplate>
     <DataTemplate DataType="cron:CronViewModel">
       <views:CronView />
+    </DataTemplate>
+    <DataTemplate DataType="board:BoardViewModel">
+      <views:BoardView />
     </DataTemplate>
   </Application.DataTemplates>
 

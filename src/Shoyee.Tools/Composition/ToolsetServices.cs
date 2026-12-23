@@ -2,6 +2,7 @@ using Shoyee.Contracts.Abstractions;
 using Shoyee.Memory.Index;
 using Shoyee.Memory.History;
 using Shoyee.Notes;
+using Shoyee.Ocr;
 using Shoyee.Tools.Mcp;
 using Shoyee.Tools.Process;
 using Shoyee.Voice;
@@ -16,6 +17,7 @@ namespace Shoyee.Tools.Composition;
 /// <param name="Processes">后台进程表（<c>process_*</c>）。</param>
 /// <param name="Mcp">MCP 工具（启动时由 <see cref="McpConnector.ConnectAsync"/> 收罗；未配置为 null）。</param>
 /// <param name="Web">网页搜索/抓取（DeepSeek）。</param>
+/// <param name="Ocr">文档/图片文字识别（未配置为 null）。</param>
 /// <param name="States">通用状态仓库（RP 状态工具）。</param>
 /// <param name="Synthesizer">语音合成（<c>voice_speak</c> / <c>voice_help</c>；未配置为 null）。</param>
 /// <param name="Transcriber">语音转写（<c>voice_transcribe</c>；未配置为 null）。</param>
@@ -33,6 +35,7 @@ public sealed record ToolsetServices(
     ProcessRegistry? Processes = null,
     McpToolset? Mcp = null,
     IWebProvider? Web = null,
+    IOcrProvider? Ocr = null,
     Shoyee.Storage.Abstractions.IStateRepository? States = null,
     ISpeechSynthesizer? Synthesizer = null,
     ISpeechTranscriber? Transcriber = null,

@@ -264,7 +264,7 @@ public static class SettingsCatalog
                     SettingsPageStatus.Planned,
                     ["分供应商表单", "保存前校验端点可达"],
                     [
-                        Group("语音", "Mimo 两向都有；Apple 只有转写。",
+                        Group("语音", "Mimo / DeepSeek 两向都有；Apple 只有转写。",
                             Field("provider", "mimo", SettingsFieldKind.Text),
                             Field("合成", "mimo", SettingsFieldKind.Text),
                             Field("转写", "apple", SettingsFieldKind.Text),
@@ -274,14 +274,16 @@ public static class SettingsCatalog
                 new(
                     "providers.image",
                     "图片",
-                    "ComfyUI 出图端点、模板与角色。",
+                    "出图供应商、模板与角色。",
                     "photo.*",
                     SettingsPageStatus.Planned,
                     ["分供应商表单", "保存前校验端点可达"],
                     [
-                        Group("图片", "ComfyUI 模板替换 + 异步出图。",
+                        Group("图片", "ComfyUI 模板替换或本机 sdcli 命令行 + 异步出图。",
                             Field("provider", "comfy", SettingsFieldKind.Text),
                             Field("ComfyUI 端点", "http://127.0.0.1:8333", SettingsFieldKind.Text),
+                            Field("sdcli 可执行文件", "~/Tools/sdcli/sdcli", SettingsFieldKind.Text),
+                            Field("sdcli 换脸源图（空 = 头像）", "", SettingsFieldKind.Text),
                             Field("角色 key", "xiaoyi", SettingsFieldKind.Text),
                             Field("出图目录", "{workspace}/assets/images", SettingsFieldKind.ReadOnly)),
                     ]),

@@ -6,8 +6,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="DrAbc.SilkCodec" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
   <ItemGroup>
     <!-- helper 的 Swift 源码随项目走，打包时用 swiftc 编译成 speech-stt -->

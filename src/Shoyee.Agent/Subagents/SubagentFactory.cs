@@ -47,6 +47,7 @@ public static class SubagentFactory
         "notes_read",
         "web_search",
         "web_fetch",
+        "ocr_read",
         "analyze_image",
         "voice_transcribe",
     };

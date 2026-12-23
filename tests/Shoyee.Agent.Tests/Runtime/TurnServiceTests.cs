@@ -104,7 +104,8 @@ public sealed class TurnServiceTests
         var request = new ToolApprovalRequestContent(
             "req-1",
             new FunctionCallContent("call-1", "shell_run", new Dictionary<string, object?> { ["command"] = "ls" }));
-        var pending = bed.Broker.RequestAsync(RpLane, "trn_pending", RpLane, [request]);
+        var pending = bed.Broker.RequestAsync(
+            RpLane, "trn_pending", RpLane, "mm:channel:c1:root", [request]);
         var raised = await bed.Sink.WaitForAsync(e => e.EventName == RpcEvents.ApprovalRequest);
         var dto = Assert.IsType<ApprovalRequestDto>(raised.Payload);
 
@@ -177,6 +178,25 @@ public sealed class TurnServiceTests
     }
 
     [Fact]
+    public async Task SendAsync_Work_PrependsRealTime_ButDisplayTextStaysClean()
+    {
+        var client = new RecordingChatClient();
+        using var bed = new AgentTestBed(client);
+        await bed.SeedWorkSessionAsync();
+
+        await bed.Service.SendAsync(new TurnSendRequest("刚才说到哪了", SessionId: "ses_1"));
+        await bed.Sink.WaitForAsync(e => e.EventName == RpcEvents.TurnCompleted);
+
+        var modelText = client.Calls[0][^1].Text!;
+        Assert.StartsWith("<Time>[消息时间: ", modelText);
+        Assert.Contains("]</Time>刚才说到哪了", modelText);
+
+        var projected = await bed.Messages.GetPageAsync(sessionId: "ses_1");
+        var userRow = projected.First(static row => row.Role == "user");
+        Assert.Equal("刚才说到哪了", userRow.Content);
+    }
+
+    [Fact]
     public async Task SendAsync_UnknownSession_ThrowsNotFound()
     {
         using var bed = new AgentTestBed(new RecordingChatClient());
@@ -213,7 +233,8 @@ public sealed class TurnServiceTests
             options,
             async (requests, ct) =>
             {
-                var contents = await bed.Broker.RequestAsync("ses_1", "trn_1", "mattermost:work", requests, ct);
+                var contents = await bed.Broker.RequestAsync(
+                    "ses_1", "trn_1", "mattermost:work", "mm:channel:c1:root", requests, ct);
                 approvals.AddRange(bed.Sink.Payloads<ApprovalRequestDto>(RpcEvents.ApprovalRequest));
                 return contents;
             });
@@ -228,6 +249,56 @@ public sealed class TurnServiceTests
 
         Assert.Contains("完成", result.Text, StringComparison.Ordinal);
         Assert.Single(approvals);
+    }
+
+    [Fact]
+    public async Task SendAsync_PublishesTurnContext_ForEachModelCallUsage()
+    {
+        using var bed = new AgentTestBed(new UsageChatClient(120_000, 3_000, 100_000));
+
+        var turn = await bed.Service.SendAsync(new TurnSendRequest("在吗", LaneId: RpLane));
+        await bed.Sink.WaitForAsync(e => e.EventName == RpcEvents.TurnCompleted);
+
+        var context = Assert.Single(bed.Sink.Payloads<TurnContextEvent>(RpcEvents.TurnContext));
+        Assert.Equal(turn.TurnId, context.TurnId);
+        Assert.Equal(RpLane, context.SessionId);
+        Assert.Equal(120_000, context.Context.PromptTokens);
+        Assert.Equal(3_000, context.Context.CompletionTokens);
+        Assert.Equal(100_000, context.Context.CacheHitTokens);
+    }
+
+    private sealed class UsageChatClient(long input, long output, long cached) : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            yield return new ChatResponseUpdate(ChatRole.Assistant, "应答");
+            yield return new ChatResponseUpdate(ChatRole.Assistant,
+            [
+                new UsageContent(new UsageDetails
+                {
+                    InputTokenCount = input,
+                    OutputTokenCount = output,
+                    CachedInputTokenCount = cached,
+                }),
+            ]);
+            await Task.CompletedTask;
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null)
+            => serviceType == typeof(IChatClient) ? this : null;
+
+        public void Dispose()
+        {
+        }
     }
 
     /// <summary>第一次调用要求执行需要审批的工具，批准后第二次回正文。</summary>

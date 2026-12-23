@@ -25,18 +25,22 @@ using Shoyee.Notes.Obsidian;
 using Shoyee.Notify.Email;
 using Shoyee.Notify.ServerChan;
 using Shoyee.Notify.System;
+using Shoyee.Ocr.DeepSeek;
 using Shoyee.Photo;
 using Shoyee.Photo.Comfy;
+using Shoyee.Photo.Sdcli;
 using Shoyee.Proactive;
 using Shoyee.Proactive.Heartbeat;
 using Shoyee.Sessions;
 using Shoyee.Sessions.Persona;
+using Shoyee.Squad;
 using Shoyee.Storage.Abstractions;
 using Shoyee.Storage.Sqlite;
 using Shoyee.Tools;
 using Shoyee.Tools.Composition;
 using Shoyee.Tools.Mcp;
 using Shoyee.Voice.Apple;
+using Shoyee.Voice.DeepSeek;
 using Shoyee.Voice.Mimo;
 using Shoyee.Web.DeepSeek;
 
@@ -138,6 +142,19 @@ public static class DaemonProgram
 
         builder.Services.AddShoyeeWebDeepSeek(workspaceConfig.Web);
 
+        // OCR 默认走 DeepSeek（与 web 一致）；写 ocr.provider = none 关闭
+        var ocrProvider = (workspaceConfig.Ocr?.Provider ?? "deepseek").Trim();
+        if (!IsDisabled(ocrProvider))
+        {
+            if (!string.Equals(ocrProvider, "deepseek", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.Error.WriteLine($"未知的 ocr provider：{ocrProvider}（当前支持：deepseek；关闭写 none）。");
+                return DaemonExitCodes.StartupFailure;
+            }
+
+            builder.Services.AddShoyeeOcrDeepSeek(workspaceConfig.Ocr);
+        }
+
         // 笔记库同样按配置选供应商（未配置 = 不注册，notes_search 不挂载）
         var notesProvider = (workspaceConfig.Notes?.Provider ?? "obsidian").Trim();
         if (!string.Equals(notesProvider, "obsidian", StringComparison.OrdinalIgnoreCase))
@@ -157,14 +174,19 @@ public static class DaemonProgram
 
             if (!IsDisabled(synthesis))
             {
-                if (!string.Equals(synthesis, "mimo", StringComparison.OrdinalIgnoreCase))
+                switch (synthesis.ToLowerInvariant())
                 {
-                    Console.Error.WriteLine(
-                        $"未知的语音合成 provider：{synthesis}（当前支持：mimo；关闭该方向写 none）。");
-                    return DaemonExitCodes.StartupFailure;
+                    case "mimo":
+                        builder.Services.AddShoyeeMimoSynthesis(voice);
+                        break;
+                    case "deepseek":
+                        builder.Services.AddShoyeeDeepSeekSynthesis(voice);
+                        break;
+                    default:
+                        Console.Error.WriteLine(
+                            $"未知的语音合成 provider：{synthesis}（当前支持：mimo、deepseek；关闭该方向写 none）。");
+                        return DaemonExitCodes.StartupFailure;
                 }
-
-                builder.Services.AddShoyeeMimoSynthesis(voice);
             }
 
             if (!IsDisabled(transcription))
@@ -177,9 +199,12 @@ public static class DaemonProgram
                     case "apple":
                         builder.Services.AddShoyeeAppleTranscription(voice);
                         break;
+                    case "deepseek":
+                        builder.Services.AddShoyeeDeepSeekTranscription(voice);
+                        break;
                     default:
                         Console.Error.WriteLine(
-                            $"未知的语音转写 provider：{transcription}（当前支持：mimo、apple；关闭该方向写 none）。");
+                            $"未知的语音转写 provider：{transcription}（当前支持：mimo、apple、deepseek；关闭该方向写 none）。");
                         return DaemonExitCodes.StartupFailure;
                 }
             }
@@ -190,13 +215,20 @@ public static class DaemonProgram
         if (workspaceConfig.Photo is { } photo)
         {
             var photoProvider = (photo.Provider ?? "comfy").Trim();
-            if (!string.Equals(photoProvider, "comfy", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(photoProvider, "comfy", StringComparison.OrdinalIgnoreCase))
             {
-                Console.Error.WriteLine($"未知的 photo provider：{photoProvider}（当前支持：comfy）。");
+                builder.Services.AddShoyeeComfyPhoto(photo);
+            }
+            else if (string.Equals(photoProvider, "sdcli", StringComparison.OrdinalIgnoreCase))
+            {
+                builder.Services.AddShoyeeSdcliPhoto(photo, paths.AppDataRoot);
+            }
+            else
+            {
+                Console.Error.WriteLine($"未知的 photo provider：{photoProvider}（当前支持：comfy、sdcli）。");
                 return DaemonExitCodes.StartupFailure;
             }
 
-            builder.Services.AddShoyeeComfyPhoto(photo);
             builder.Services.AddShoyeePhoto(photo);
             builder.Services.AddSingleton<IPhotoDelivery, LanePhotoDelivery>();
         }
@@ -238,6 +270,12 @@ public static class DaemonProgram
             sp.GetRequiredService<ToolsetBuilder>(),
             sp.GetRequiredService<McpManager>()));
 
+        // 可选集成：任务看板。没配置 board 就不注册 IBoardService，网关调用会明确回「未启用」。
+        if (workspaceConfig.Board is { } boardConfig && boardConfig.IsEnabled)
+        {
+            builder.Services.AddShoyeeSquadBoard(boardConfig);
+        }
+
         builder.Services.AddShoyeeAgent();
         builder.Services.AddSingleton<IConfigReloader, ConfigReloader>();
         // 指令层要在 Agent 之后：/approve 依赖审批台，/stop 依赖轮次服务
@@ -263,6 +301,11 @@ public static class DaemonProgram
             && !IsDisabled(voiceCapability.ResolveSynthesisProvider()))
         {
             capabilities.Add("tts");
+        }
+
+        if (workspaceConfig.Board is { IsEnabled: true })
+        {
+            capabilities.Add("board");
         }
 
         builder.Services.AddShoyeeGateway(new GatewayOptions

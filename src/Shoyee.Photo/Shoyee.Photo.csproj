@@ -4,11 +4,6 @@
     <ProjectReference Include="..\Shoyee.Contracts\Shoyee.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-  </ItemGroup>
-  <ItemGroup>
     <!-- 词表与工作流模板随程序集走；首次启动复制到 {workspace}/.comfyui/，已有文件不覆盖 -->
     <EmbeddedResource Include="Templates\.comfyui\**\*.json" LogicalName="comfyui/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

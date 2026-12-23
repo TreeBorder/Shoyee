@@ -4,7 +4,7 @@ using Shoyee.Contracts.Rpc;
 namespace Shoyee.Contracts.Options;
 
 /// <summary>
-/// 语音配置：合成与转写**各自**可以选不同供应商（Apple 只做转写，Mimo 两个方向都有）；
+/// 语音配置：合成与转写**各自**可以选不同供应商（Apple 只做转写，Mimo 与 DeepSeek 两个方向都有）；
 /// 供应商的配置节放 <see cref="Providers"/>，各家字段不同，由实现方反序列化。
 ///
 /// <code>
@@ -14,6 +14,7 @@ namespace Shoyee.Contracts.Options;
 ///   "transcriptionProvider": "apple",
 ///   "providers": {
 ///     "mimo": { "baseUrl": "https://api.xiaomimimo.com/v1", "apiKeyEnv": "XIAOMI_API_KEY" },
+///     "deepseek": { "baseUrl": "https://api.deepseek.com", "apiKeyEnv": "DEEPSEEK_API_KEY", "voice": "stella" },
 ///     "apple": { "language": "zh-CN" }
 ///   }
 /// }

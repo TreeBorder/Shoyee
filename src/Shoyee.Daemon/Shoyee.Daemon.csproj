@@ -19,20 +19,25 @@
     <ProjectReference Include="..\Shoyee.Proactive\Shoyee.Proactive.csproj" />
     <ProjectReference Include="..\Shoyee.Gateway\Shoyee.Gateway.csproj" />
     <ProjectReference Include="..\Shoyee.Web\Shoyee.Web.csproj" />
+    <ProjectReference Include="..\Shoyee.Ocr\Shoyee.Ocr.csproj" />
     <ProjectReference Include="..\Shoyee.Notes\Shoyee.Notes.csproj" />
     <ProjectReference Include="..\Shoyee.Notes.Obsidian\Shoyee.Notes.Obsidian.csproj" />
     <ProjectReference Include="..\Shoyee.Web.DeepSeek\Shoyee.Web.DeepSeek.csproj" />
+    <ProjectReference Include="..\Shoyee.Ocr.DeepSeek\Shoyee.Ocr.DeepSeek.csproj" />
     <ProjectReference Include="..\Shoyee.Voice\Shoyee.Voice.csproj" />
     <ProjectReference Include="..\Shoyee.Voice.Mimo\Shoyee.Voice.Mimo.csproj" />
+    <ProjectReference Include="..\Shoyee.Voice.DeepSeek\Shoyee.Voice.DeepSeek.csproj" />
     <ProjectReference Include="..\Shoyee.Voice.Apple\Shoyee.Voice.Apple.csproj" />
     <ProjectReference Include="..\Shoyee.Photo\Shoyee.Photo.csproj" />
     <ProjectReference Include="..\Shoyee.Photo.Comfy\Shoyee.Photo.Comfy.csproj" />
+    <ProjectReference Include="..\Shoyee.Photo.Sdcli\Shoyee.Photo.Sdcli.csproj" />
     <ProjectReference Include="..\Shoyee.Notify.ServerChan\Shoyee.Notify.ServerChan.csproj" />
     <ProjectReference Include="..\Shoyee.Notify.Email\Shoyee.Notify.Email.csproj" />
     <ProjectReference Include="..\Shoyee.Notify.System\Shoyee.Notify.System.csproj" />
     <ProjectReference Include="..\Shoyee.Channels\Shoyee.Channels.csproj" />
     <ProjectReference Include="..\Shoyee.Channels.Mattermost\Shoyee.Channels.Mattermost.csproj" />
     <ProjectReference Include="..\Shoyee.Channels.WeChat\Shoyee.Channels.WeChat.csproj" />
+    <ProjectReference Include="..\Shoyee.Squad\Shoyee.Squad.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" />

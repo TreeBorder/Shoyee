@@ -7,7 +7,7 @@ namespace Shoyee.Tools.Shell;
 
 /// <summary>
 /// 受限终端工具 <c>terminal</c>：直接使用框架 <c>LocalShellExecutor</c>（持久 shell、超时、输出上限、
-/// 工作目录限定、deny 策略），执行体不自写。危险命令由
+/// 起始工作目录、deny 策略），执行体不自写。危险命令由
 /// <see cref="Approval.ToolApprovalRules.SafeShellAutoApprovalRule"/> 浮出审批。
 ///
 /// 用 <see cref="ShellMode.Stateless"/>：工具面是 daemon 级单例，而框架明确要求 persistent 执行器
@@ -29,8 +29,8 @@ public static class ShellTool
         var executor = new LocalShellExecutor(new LocalShellExecutorOptions
         {
             Mode = ShellMode.Stateless,
+            // WorkingDirectory 只确定命令起始目录；文件访问边界交给审批规则与 shell.denyPatterns。
             WorkingDirectory = workingDirectory,
-            ConfineWorkingDirectory = true,
             Timeout = TimeSpan.FromSeconds(Math.Max(1, shell.TimeoutSeconds)),
             MaxOutputBytes = Math.Max(1024, shell.MaxOutputBytes),
             Policy = new ShellPolicy(denyList: shell.DenyPatterns),

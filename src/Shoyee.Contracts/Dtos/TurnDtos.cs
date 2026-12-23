@@ -119,6 +119,17 @@ public sealed record TurnToolEvent(
     string? Arguments = null,
     string? Result = null);
 
+/// <summary><c>turn.context</c> 载荷：工具循环里每完成一次模型调用就推一次，桌面用来实时刷新上下文占用。</summary>
+/// <param name="TurnId">轮次 id。</param>
+/// <param name="SessionId">会话 id；RP 用 Lane id 占位。</param>
+/// <param name="Context">该次模型调用的上下文占用（输入 + 输出）。</param>
+/// <param name="LaneId">所属 Lane。</param>
+public sealed record TurnContextEvent(
+    string TurnId,
+    string SessionId,
+    ContextUsage Context,
+    string? LaneId = null);
+
 /// <summary><c>turn.completed</c> 载荷。</summary>
 /// <param name="TurnId">轮次 id。</param>
 /// <param name="SessionId">会话 id；RP 用 Lane id 占位。</param>

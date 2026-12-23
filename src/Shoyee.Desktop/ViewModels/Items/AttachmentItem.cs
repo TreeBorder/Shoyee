@@ -1,7 +1,9 @@
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Shoyee.Contracts.Domain;
+using Shoyee.Desktop.Theming;
 
 namespace Shoyee.Desktop.ViewModels.Items;
 
@@ -37,13 +39,22 @@ public sealed partial class AttachmentItem : ObservableObject
     /// <summary>是否普通文件。</summary>
     public bool IsFile => Kind == AttachmentKind.File;
 
-    /// <summary>左侧图标字形。</summary>
+    /// <summary>左侧图标字形（非矢量场景的兜底）。</summary>
     public string Glyph => Kind switch
     {
         AttachmentKind.Image => "◨",
         AttachmentKind.Audio => "▶",
         AttachmentKind.Video => "▶",
         _ => "▤",
+    };
+
+    /// <summary>左侧矢量图标：图片 / 语音 / 视频 / 普通文件。</summary>
+    public Geometry KindIcon => Kind switch
+    {
+        AttachmentKind.Image => IconGeometries.Image,
+        AttachmentKind.Audio => IconGeometries.Play,
+        AttachmentKind.Video => IconGeometries.Video,
+        _ => IconGeometries.Document,
     };
 
     /// <summary>图片缩略图（解码完成前为 null）。</summary>
@@ -80,6 +91,12 @@ public sealed partial class AttachmentItem : ObservableObject
 
     /// <summary>能否 Quick Look 预览。</summary>
     public bool CanPreview => Exists;
+
+    /// <summary>能否在 Finder 中显示。</summary>
+    public bool CanReveal => LocalFileOpener.CanReveal(Path);
+
+    /// <summary>能否调用系统分享面板。</summary>
+    public bool CanShare => LocalFileSharing.CanShare(Path);
 
     /// <summary>能否用系统播放器播放。</summary>
     public bool CanPlay => IsAudio && Exists && LocalMediaPlayer.IsSupported(Path);
@@ -141,6 +158,40 @@ public sealed partial class AttachmentItem : ObservableObject
         LocalFileOpener.Open(path);
     }
 
+    /// <summary>在系统文件管理器（macOS 为访达）中定位文件。</summary>
+    [RelayCommand]
+    private void Reveal()
+    {
+        ClearError();
+        if (Path is not { Length: > 0 } path || !Exists)
+        {
+            ActionError = "文件已移动或删除";
+            return;
+        }
+
+        if (!LocalFileOpener.Reveal(path))
+        {
+            ActionError = "无法在文件管理器中显示";
+        }
+    }
+
+    /// <summary>弹出系统分享面板（隔空投送 / 信息 / 邮件等）。</summary>
+    [RelayCommand]
+    private void Share()
+    {
+        ClearError();
+        if (Path is not { Length: > 0 } path || !Exists)
+        {
+            ActionError = "文件已移动或删除";
+            return;
+        }
+
+        if (!LocalFileSharing.Share(path))
+        {
+            ActionError = "无法打开系统分享";
+        }
+    }
+
     /// <summary>播放 / 停止音频。</summary>
     [RelayCommand]
     private async Task PlayAsync()
@@ -174,6 +225,16 @@ public sealed partial class AttachmentItem : ObservableObject
     }
 
     partial void OnIsPlayingChanged(bool value) => OnPropertyChanged(nameof(PlayGlyph));
+
+    /// <summary>消息移出聊天窗口时释放缩略图位图。</summary>
+    public void ReleaseImage()
+    {
+        if (Image is { } image)
+        {
+            Image = null;
+            image.Dispose();
+        }
+    }
 
     partial void OnImageChanged(Bitmap? value)
     {

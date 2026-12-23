@@ -8,20 +8,22 @@ namespace Shoyee.Contracts.Options;
 ///
 /// <code>
 /// "photo": {
-///   "provider": "comfy",
+///   "provider": "sdcli",
 ///   "character": "xiaoyi",
 ///   "promptsDir": ".comfyui/prompts",
 ///   "providers": {
-///     "comfy": { "endpoint": "http://127.0.0.1:8333" }
+///     "comfy": { "endpoint": "http://127.0.0.1:8333" },
+///     "sdcli": { "executable": "~/Tools/sdcli/sdcli" }
 ///   }
 /// }
 /// </code>
+/// <c>photo.providers.sdcli.source</c> 为空时用桌面当前智能体头像（应用数据 <c>avatars/agent.*</c>）。
 ///
 /// <see cref="PromptsDir"/> 是**角色图词表**（scene / outfit / action / character /
 /// environment / quality / angle 七个 JSON），两种模式共用；工作模式的通用生图不读词表，
 /// 直接用模型给的提示词。
 /// </summary>
-/// <param name="Provider">供应商 key（当前只有 <c>comfy</c>）。</param>
+/// <param name="Provider">供应商 key：<c>comfy</c>（HTTP 服务）或 <c>sdcli</c>（本机命令行）。</param>
 /// <param name="Character">角色图使用的人设 key（<c>prompts/character.json</c> 里的键）；空 = 未配置，角色图工具会提示。</param>
 /// <param name="PromptsDir">词表目录（相对工作区）。</param>
 /// <param name="Providers">供应商 key → 该供应商的配置节（由实现方反序列化）。</param>

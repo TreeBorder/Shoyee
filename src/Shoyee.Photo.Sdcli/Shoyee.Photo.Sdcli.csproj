@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- sdcli 生图实现：单进程调用 ~/Tools/sdcli，同一时刻只跑一个（模型常驻内存 ~11G） -->
+  <ItemGroup>
+    <ProjectReference Include="..\Shoyee.Contracts\Shoyee.Contracts.csproj" />
+    <ProjectReference Include="..\Shoyee.Photo\Shoyee.Photo.csproj" />
+  </ItemGroup>
+</Project>

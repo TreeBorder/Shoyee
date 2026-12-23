@@ -245,6 +245,42 @@ public sealed class RpcWorkChatTests
     }
 
     [Fact]
+    public void MeasuredContextSurvivesSendingAndUpdatesDuringToolLoop()
+    {
+        var gateway = new FakeWorkGateway();
+        gateway.Sessions.Add(Summary("ses_live", "测试会话"));
+        gateway.Messages["ses_live"] = new SessionMessagesResult(
+            [],
+            false,
+            new ContextUsage(295_000, 5_000, 280_000, DateTimeOffset.UtcNow));
+
+        var viewModel = new WorkViewModel();
+        viewModel.AttachGateway(gateway);
+        viewModel.SelectedSession = null;
+        viewModel.SelectedSession = viewModel.Sessions.Single(session => session.Id == "ses_live");
+
+        Assert.True(viewModel.IsContextMeasured);
+        Assert.Equal(300_000, viewModel.ContextUsedTokens);
+
+        // 发送新消息不能把 provider 给的真实上下文清成「已载入消息估算」的 17k
+        viewModel.Draft = "继续";
+        viewModel.SendCommand.Execute(null);
+        Assert.Contains(viewModel.Messages, message => message.IsUser && message.Text == "继续");
+        Assert.True(viewModel.IsContextMeasured);
+        Assert.Equal(300_000, viewModel.ContextUsedTokens);
+        Assert.DoesNotContain("≈", viewModel.ContextUsageText);
+
+        // 工具循环里每次模型调用都推 turn.context，桌面立即跟着刷新
+        gateway.Raise(RpcEvents.TurnContext, new TurnContextEvent(
+            "trn_1",
+            "ses_live",
+            new ContextUsage(310_000, 6_000, 295_000, DateTimeOffset.UtcNow)));
+        Assert.True(viewModel.IsContextMeasured);
+        Assert.Equal(316_000, viewModel.ContextUsedTokens);
+        Assert.Equal(295_000d / 310_000d * 100, viewModel.CacheHitPercent, 3);
+    }
+
+    [Fact]
     public void SendsAndAnswersApprovalThroughGateway()
     {
         var gateway = new FakeWorkGateway();
@@ -348,15 +384,34 @@ public sealed class RpcWorkChatTests
 
         public event Action<string, JsonElement>? EventReceived;
 
-        public Task<IReadOnlyList<SessionSummary>> ListSessionsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<SessionSummary>>(Sessions);
+        public Task<PageResult<SessionSummary>> ListSessionsAsync(
+            string? cursor = null,
+            int limit = 50,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new PageResult<SessionSummary>(Sessions));
 
         public Task<SessionMessagesResult> GetMessagesAsync(
             string sessionId,
+            long? beforeId = null,
+            int limit = 200,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(Messages.TryGetValue(sessionId, out var result)
-                ? result
-                : new SessionMessagesResult([], false));
+        {
+            if (!Messages.TryGetValue(sessionId, out var result))
+            {
+                return Task.FromResult(new SessionMessagesResult([], false));
+            }
+
+            if (beforeId is null)
+            {
+                return Task.FromResult(result);
+            }
+
+            var older = result.Items
+                .Where(message => message.Id < beforeId.Value)
+                .ToList();
+            var page = older.Count > limit ? older.TakeLast(limit).ToList() : older;
+            return Task.FromResult(new SessionMessagesResult(page, older.Count > page.Count));
+        }
 
         public Task<SessionDetail> CreateSessionAsync(
             string? title = null,

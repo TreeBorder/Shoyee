@@ -65,6 +65,18 @@ public sealed class StatusCommandTests
         Assert.Contains("今日：暂无用量", reply);
     }
 
+    [Fact]
+    public async Task Work_ShowsAutoApproveMode()
+    {
+        var approvals = new FakeApprovalConsole();
+        approvals.SetAutoApprove("ses_1", true);
+
+        var reply = await Create(new FakeUsageRepository(), approvals).HandleAsync(
+            new CommandContext("mm:work", "ses_1", string.Empty, Mode.Work));
+
+        Assert.Contains("免审批模式已开启", reply);
+    }
+
     private static StatusCommand Create(
         FakeUsageRepository usage,
         FakeApprovalConsole? approvals = null)

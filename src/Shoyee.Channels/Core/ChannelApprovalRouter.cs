@@ -88,7 +88,14 @@ public sealed class ChannelApprovalRouter : ITurnEventSink
         }
 
         var lane = await _lanes.GetAsync(request.LaneId, cancellationToken).ConfigureAwait(false);
-        if (lane is null || lane.Channel == LaneChannel.Desktop || string.IsNullOrWhiteSpace(lane.LastTarget))
+        if (lane is null || lane.Channel == LaneChannel.Desktop)
+        {
+            return;
+        }
+
+        // 回投地址只能取「这一轮」的来源：桌面继续一条 Mattermost 会话时，轮次没有回投地址，
+        // 不能退回去用 lane.last_target，否则审批提示会跑到用户没在看的 Mattermost。
+        if (string.IsNullOrWhiteSpace(request.ReplyTarget))
         {
             return;
         }
@@ -103,7 +110,7 @@ public sealed class ChannelApprovalRouter : ITurnEventSink
             _announced.Clear();
         }
 
-        var target = lane.LastTarget;
+        var target = request.ReplyTarget;
         await _typing.StopAsync(lane.Id, target, cancellationToken).ConfigureAwait(false);
 
         // RP 的事件 sessionId 是 Lane id 占位；工作模式才是真会话
@@ -139,11 +146,13 @@ public sealed class ChannelApprovalRouter : ITurnEventSink
         }
 
         var lane = await _lanes.GetAsync(resolved.LaneId, cancellationToken).ConfigureAwait(false);
-        if (lane is null || lane.Channel == LaneChannel.Desktop || string.IsNullOrWhiteSpace(lane.LastTarget))
+        if (lane is null
+            || lane.Channel == LaneChannel.Desktop
+            || string.IsNullOrWhiteSpace(resolved.ReplyTarget))
         {
             return;
         }
 
-        _typing.Start(lane.Id, lane.LastTarget);
+        _typing.Start(lane.Id, resolved.ReplyTarget);
     }
 }

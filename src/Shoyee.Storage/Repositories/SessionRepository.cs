@@ -76,6 +76,9 @@ public sealed class SessionRepository : ISessionRepository
             query = query.Where(x => !x.Archived);
         }
 
+        // 定时任务的执行会话不是对话：只在任务页/执行台账里看，不进会话列表
+        query = query.Where(x => !context.CronJobs.Any(c => c.SessionId == x.Id));
+
         var rows = await query.OrderByDescending(x => x.LastActiveAt)
             .Take(limit)
             .ToListAsync(cancellationToken);
@@ -115,6 +118,9 @@ public sealed class SessionRepository : ISessionRepository
         {
             query = query.Where(x => x.LastActiveAt < at || (x.LastActiveAt == at && string.Compare(x.Id, beforeId) < 0));
         }
+
+        // 定时任务的执行会话不是对话：只在任务页/执行台账里看，不进会话列表
+        query = query.Where(x => !context.CronJobs.Any(c => c.SessionId == x.Id));
 
         var rows = await query
             .OrderByDescending(x => x.LastActiveAt)

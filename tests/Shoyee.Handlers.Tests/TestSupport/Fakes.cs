@@ -11,7 +11,25 @@ internal sealed class FakeApprovalConsole : IApprovalConsole
 
     public List<(string Target, ApprovalDecision Decision, string DecidedBy)> Resolved { get; } = [];
 
+    public HashSet<string> AutoApprove { get; } = [];
+
     public IReadOnlyList<ApprovalRequestDto> Peek(string sessionOrLaneId) => Pending;
+
+    public bool IsAutoApprove(string sessionOrLaneId) => AutoApprove.Contains(sessionOrLaneId);
+
+    public bool SetAutoApprove(string sessionOrLaneId, bool enabled)
+    {
+        if (enabled)
+        {
+            AutoApprove.Add(sessionOrLaneId);
+        }
+        else
+        {
+            AutoApprove.Remove(sessionOrLaneId);
+        }
+
+        return enabled;
+    }
 
     public Task<int> ResolveAllAsync(
         string sessionOrLaneId,

@@ -53,6 +53,12 @@ public static class SettingsLiveConfig
                 {
                     "provider" => V(Text(config, "photo.provider"), "photo.provider"),
                     "ComfyUI 端点" => V(Text(config, "photo.providers.comfy.endpoint"), "photo.providers.comfy.endpoint"),
+                    "sdcli 可执行文件" => V(
+                        Text(config, "photo.providers.sdcli.executable"),
+                        "photo.providers.sdcli.executable"),
+                    "sdcli 换脸源图（空 = 头像）" => V(
+                        Text(config, "photo.providers.sdcli.source"),
+                        "photo.providers.sdcli.source"),
                     "角色 key" => V(Text(config, "photo.character"), "photo.character"),
                     "出图目录" => V(Path.Combine(runtime.Paths?.Workspace ?? "", "assets/images")),
                     _ => null,

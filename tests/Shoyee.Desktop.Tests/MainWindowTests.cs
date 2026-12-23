@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Shoyee.Desktop;
+using Shoyee.Desktop.Rpc;
 using Shoyee.Desktop.Theming;
 using Shoyee.Desktop.ViewModels;
 using Shoyee.Desktop.ViewModels.Settings;
@@ -461,6 +462,80 @@ public sealed class MainWindowTests
         viewModel.SetThemeCommand.Execute("System");
         viewModel.ToggleThemeCommand.Execute(null);
         Assert.True(viewModel.IsDarkTheme || viewModel.IsLightTheme);
+    }
+
+    [Fact]
+    public void BoardEntryFollowsCapability()
+    {
+        var viewModel = new MainViewModel();
+
+        // 默认没连 daemon：入口隐藏，命令也不会切过去
+        Assert.False(viewModel.IsBoardAvailable);
+        viewModel.OpenBoardCommand.Execute(null);
+        Assert.True(viewModel.IsChatSection);
+
+        // 连上但没有 board 能力位：仍然隐藏
+        viewModel.ApplyConnectionState(new DaemonConnectionState(DaemonStatus.Connected, "/tmp/ws", null, ["cron"]));
+        Assert.True(viewModel.IsConnected);
+        Assert.False(viewModel.IsBoardAvailable);
+
+        viewModel.OpenBoardCommand.Execute(null);
+        Assert.True(viewModel.IsChatSection);
+
+        // 有 board 能力位才能进入
+        viewModel.ApplyConnectionState(
+            new DaemonConnectionState(DaemonStatus.Connected, "/tmp/ws", null, ["cron", "board"]));
+        Assert.True(viewModel.IsBoardAvailable);
+        viewModel.OpenBoardCommand.Execute(null);
+        Assert.True(viewModel.IsBoardSection);
+        Assert.False(viewModel.IsPlaceholderSection);
+
+        // 能力位消失：自动回到对话页
+        viewModel.ApplyConnectionState(new DaemonConnectionState(DaemonStatus.Connected, "/tmp/ws", null, ["cron"]));
+        Assert.False(viewModel.IsBoardAvailable);
+        Assert.True(viewModel.IsChatSection);
+
+        // 断开连接也隐藏
+        viewModel.ApplyConnectionState(new DaemonConnectionState(DaemonStatus.Disconnected));
+        Assert.False(viewModel.IsBoardAvailable);
+    }
+
+    [Fact]
+    public void RendersBoardViewWithCardsAndDetail()
+    {
+        var board = new ViewModels.Board.BoardViewModel();
+        board.Tasks.Add(new ViewModels.Board.BoardTaskItem(
+            new Shoyee.Contracts.Dtos.BoardTaskDto(
+                "abcd1234",
+                "补任务看板",
+                "把占位页做成只读看板。",
+                "Pending",
+                "zhangtao",
+                DateTimeOffset.Now.AddDays(-1),
+                DateTimeOffset.Now.AddHours(-2),
+                null,
+                "shoyee",
+                "squad",
+                "2026-11-18",
+                null,
+                null,
+                null,
+                ["桌面", "看板"],
+                "High",
+                DateTimeOffset.Now.AddHours(6),
+                null)));
+        board.SelectedTask = board.Tasks[0];
+
+        var window = new Window
+        {
+            Width = 1100,
+            Height = 720,
+            Content = new BoardView { DataContext = board },
+        };
+        window.Show();
+
+        Assert.NotNull(Render(window, "board-empty-detail"));
+        window.Close();
     }
 
     private static Avalonia.Media.Imaging.WriteableBitmap? Render(Window window, string name)

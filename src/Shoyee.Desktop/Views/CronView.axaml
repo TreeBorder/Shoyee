@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:cron="using:Shoyee.Desktop.ViewModels.Cron"
+             xmlns:controls="using:Shoyee.Desktop.Controls"
              x:Class="Shoyee.Desktop.Views.CronView"
              x:DataType="cron:CronViewModel">
 
@@ -49,30 +50,33 @@
                    SelectionMode="Single">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="cron:CronJobItem">
-                <StackPanel Spacing="5" Margin="0,3">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding Name}" Classes="nav-title"
-                               FontSize="12.5" FontWeight="SemiBold"
-                               TextTrimming="CharacterEllipsis" MaxLines="1"
-                               VerticalAlignment="Center" />
-                    <Border Grid.Column="1" Classes="badge mint"
-                            IsVisible="{Binding Enabled}" VerticalAlignment="Center">
-                      <TextBlock Text="启用" />
-                    </Border>
-                    <Border Grid.Column="1" Classes="badge muted"
-                            IsVisible="{Binding IsDisabled}" VerticalAlignment="Center">
-                      <TextBlock Text="停用" />
-                    </Border>
-                  </Grid>
-                  <TextBlock Text="{Binding ScheduleLabel}" Classes="caption" />
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding NextRunText}" Classes="caption"
-                               TextTrimming="CharacterEllipsis" MaxLines="1" />
-                    <TextBlock Grid.Column="1" Text="{Binding LastStatusLabel}" Classes="caption"
-                               IsVisible="{Binding IsFailed}"
-                               Foreground="{DynamicResource DangerBrush}" />
-                  </Grid>
-                </StackPanel>
+                <!-- 内衬留白：hover/选中背景铺满整行，文字不能贴着背景边缘 -->
+                <Border Padding="10,8">
+                  <StackPanel Spacing="5">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding Name}" Classes="nav-title"
+                                 FontSize="12.5" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" MaxLines="1"
+                                 VerticalAlignment="Center" />
+                      <Border Grid.Column="1" Classes="badge mint"
+                              IsVisible="{Binding Enabled}" VerticalAlignment="Center">
+                        <TextBlock Text="启用" />
+                      </Border>
+                      <Border Grid.Column="1" Classes="badge muted"
+                              IsVisible="{Binding IsDisabled}" VerticalAlignment="Center">
+                        <TextBlock Text="停用" />
+                      </Border>
+                    </Grid>
+                    <TextBlock Text="{Binding ScheduleLabel}" Classes="caption" />
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding NextRunText}" Classes="caption"
+                                 TextTrimming="CharacterEllipsis" MaxLines="1" />
+                      <TextBlock Grid.Column="1" Text="{Binding LastStatusLabel}" Classes="caption"
+                                 IsVisible="{Binding IsFailed}"
+                                 Foreground="{DynamicResource DangerBrush}" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
@@ -205,7 +209,12 @@
             <StackPanel Spacing="7">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="最近执行" Classes="label" />
-                <TextBlock Grid.Column="1" Text="最多 10 条" Classes="caption" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="最多 10 条" Classes="caption" VerticalAlignment="Center" />
+                  <Button Classes="ghost" FontSize="11.5"
+                          Command="{Binding ToggleRenderCommand}"
+                          Content="{Binding RenderToggleLabel}" />
+                </StackPanel>
               </Grid>
 
               <Border Classes="card" Padding="14" IsVisible="{Binding !HasExecutions}">
@@ -228,10 +237,14 @@
                                        IsVisible="{Binding !IsFailed}" />
                           </StackPanel>
                         </Grid>
+                        <controls:MarkdownBlock Markdown="{Binding ResultText}"
+                                                FontSize="11.5" LineHeight="17"
+                                                IsVisible="{Binding $parent[ItemsControl].((cron:CronViewModel)DataContext).RenderMarkdown}" />
                         <SelectableTextBlock Text="{Binding ResultText}"
                                              Classes="mono" FontSize="11" LineHeight="17"
                                              TextWrapping="Wrap"
-                                             Foreground="{DynamicResource TextMutedBrush}" />
+                                             Foreground="{DynamicResource TextMutedBrush}"
+                                             IsVisible="{Binding $parent[ItemsControl].((cron:CronViewModel)DataContext).RenderRaw}" />
                       </StackPanel>
                     </Border>
                   </DataTemplate>

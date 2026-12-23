@@ -25,24 +25,24 @@ public sealed class DaemonWorkChatGateway : IWorkChatGateway
     public event Action<string, JsonElement>? EventReceived;
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<SessionSummary>> ListSessionsAsync(
+    public Task<PageResult<SessionSummary>> ListSessionsAsync(
+        string? cursor = null,
+        int limit = 50,
         CancellationToken cancellationToken = default)
-    {
-        var page = await _connection.CallWorkAsync<PageResult<SessionSummary>>(
-                RpcMethods.SessionList,
-                new SessionListRequest(Mode.Work, Limit: 100),
-                cancellationToken)
-            .ConfigureAwait(false);
-        return page.Items;
-    }
+        => _connection.CallWorkAsync<PageResult<SessionSummary>>(
+            RpcMethods.SessionList,
+            new SessionListRequest(Mode.Work, Limit: limit, Cursor: cursor),
+            cancellationToken);
 
     /// <inheritdoc />
     public Task<SessionMessagesResult> GetMessagesAsync(
         string sessionId,
+        long? beforeId = null,
+        int limit = 200,
         CancellationToken cancellationToken = default)
         => _connection.CallWorkAsync<SessionMessagesResult>(
             RpcMethods.SessionMessages,
-            new SessionMessagesRequest(sessionId, Limit: 200),
+            new SessionMessagesRequest(sessionId, BeforeId: beforeId, Limit: limit),
             cancellationToken);
 
     /// <inheritdoc />

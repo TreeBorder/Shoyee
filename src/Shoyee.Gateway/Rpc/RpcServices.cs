@@ -29,4 +29,5 @@ public sealed record RpcServices(
     IConfigReloader? ConfigReloader = null,
     IToolCatalog? ToolCatalog = null,
     IMcpControl? Mcp = null,
-    ITurnEventSink? Events = null);
+    ITurnEventSink? Events = null,
+    IBoardService? Board = null);

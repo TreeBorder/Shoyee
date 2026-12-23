@@ -13,8 +13,8 @@ namespace Shoyee.Desktop.Theming;
 /// </summary>
 public sealed class AppearanceService
 {
-    /// <summary>desktop.json 的当前版本；版本 2 把旧的 128k 默认上下文迁移成 1M，版本 3 换成模型列表 + 场景绑定。</summary>
-    private const int CurrentSettingsVersion = 3;
+    /// <summary>desktop.json 的当前版本；版本 2 把旧的 128k 默认上下文迁移成 1M，版本 3 换成模型列表 + 场景绑定，版本 4 拆开工作 / 角色两种模式的工具与思考显示。</summary>
+    public const int CurrentSettingsVersion = 4;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -148,6 +148,19 @@ public sealed class AppearanceService
                 MainModel = BumpOldDefault(settings.MainModel),
                 SmallModel = BumpOldDefault(settings.SmallModel),
                 VisionModel = BumpOldDefault(settings.VisionModel),
+            };
+        }
+
+        if (settings.SettingsVersion < 4)
+        {
+            // 版本 4 之前「工具 / 思考」只有一套开关（工作与角色共用）。现在两套独立：
+            // 工作默认显示工具与思考、角色默认都隐藏；旧文件按新默认重来一次，不继承旧值。
+            settings = settings with
+            {
+                ShowToolCalls = true,
+                ShowReasoning = true,
+                RoleplayShowToolCalls = false,
+                RoleplayShowReasoning = false,
             };
         }
 
@@ -300,6 +313,9 @@ public sealed class AppearanceService
         resources["AccentBrush"] = new SolidColorBrush(palette.Base(dark));
         resources["AccentHoverBrush"] = new SolidColorBrush(palette.Hover(dark));
         resources["AccentSoftBrush"] = new SolidColorBrush(palette.Soft(dark));
+        // 下拉里选中项的高亮跟强调色走（Fluent 的静态资源不会自己跟着换）
+        resources["ComboBoxItemBackgroundSelected"] = new SolidColorBrush(palette.Soft(dark));
+        resources["ComboBoxItemBackgroundSelectedPointerOver"] = new SolidColorBrush(palette.Soft(dark));
         resources["AccentBorderBrush"] = new SolidColorBrush(palette.Border(dark));
         resources["OnAccentBrush"] = new SolidColorBrush(palette.OnAccent(dark));
         resources["AccentColor"] = palette.Base(dark);
@@ -320,6 +336,15 @@ public sealed class AppearanceService
         resources["TextDimBrush"] = new SolidColorBrush(surface.TextDim);
         resources["TextMutedBrush"] = new SolidColorBrush(surface.TextMuted);
         resources["ComposerBrush"] = new SolidColorBrush(surface.Composer);
+        // 下拉弹层也要跟着强调色的中性底色走，否则固定色值会在换主题色后露馅。
+        resources["ComboBoxDropDownBackground"] = new SolidColorBrush(surface.BgRaised);
+        resources["ComboBoxDropDownBorderBrush"] = new SolidColorBrush(surface.BorderSoft);
+        resources["ComboBoxDropDownForeground"] = new SolidColorBrush(surface.Text);
+        resources["ComboBoxItemBackground"] = new SolidColorBrush(Colors.Transparent);
+        resources["ComboBoxItemForeground"] = new SolidColorBrush(surface.Text);
+        resources["ComboBoxItemBackgroundPointerOver"] = new SolidColorBrush(surface.CardHover);
+        resources["ComboBoxItemForegroundPointerOver"] = new SolidColorBrush(surface.Text);
+        resources["ComboBoxItemForegroundSelected"] = new SolidColorBrush(surface.Text);
         resources["PreviewABrush"] = new SolidColorBrush(surface.PreviewA);
         resources["PreviewBBrush"] = new SolidColorBrush(surface.PreviewB);
         resources["PreviewAColor"] = surface.PreviewA;

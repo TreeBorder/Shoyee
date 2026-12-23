@@ -425,7 +425,7 @@ public sealed class ReliableDelivery : IOutboundDelivery
             row.Attempts + 1,
             row.LaneId,
             error,
-            next);
+            next.ToLocalTime()); // 挂账时间按 UTC 存，日志按本地时间打（不然看着像晚 8 小时）
         return _ledger.MarkFailedAsync(row.Id, error, next, MaxAttempts, cancellationToken);
     }
 

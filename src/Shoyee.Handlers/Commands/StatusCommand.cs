@@ -58,9 +58,11 @@ public sealed class StatusCommand : ICommandHandler
         };
 
         var pending = _approvals.Peek(context.TargetId).Count;
-        lines.Add(pending > 0
-            ? $"🛡 审批：{pending} 项等你确认（/approve 或 /reject）"
-            : "🛡 审批：没有待处理");
+        lines.Add(_approvals.IsAutoApprove(context.TargetId)
+            ? "🔓 审批：免审批模式已开启（/autoapprove off 关闭）"
+            : pending > 0
+                ? $"🛡 审批：{pending} 项等你确认（/approve 或 /reject）"
+                : "🛡 审批：没有待处理");
 
         if (context.Mode == Mode.Work)
         {

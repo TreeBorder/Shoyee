@@ -5,10 +5,10 @@ namespace Shoyee.Contracts.Options;
 /// <param name="WeChat">微信（只做工作模式）。</param>
 public sealed record ChannelAccounts(MattermostAccounts? Mattermost = null, WeChatAccount? WeChat = null);
 
-/// <summary>Mattermost 的两个独立账号。</summary>
-/// <param name="Roleplay">RP 账号。</param>
-/// <param name="Work">工作账号。</param>
-public sealed record MattermostAccounts(MattermostAccount Roleplay, MattermostAccount Work);
+/// <summary>Mattermost 的两个独立账号（可只配一个：单机部署往往只有一个 bot）。</summary>
+/// <param name="Roleplay">RP 账号（可空 = 本机不跑 RP 渠道）。</param>
+/// <param name="Work">工作账号（可空 = 本机不跑工作渠道）。</param>
+public sealed record MattermostAccounts(MattermostAccount? Roleplay = null, MattermostAccount? Work = null);
 
 /// <summary>一个 Mattermost 机器人账号。</summary>
 /// <param name="BaseUrl">服务器地址。</param>

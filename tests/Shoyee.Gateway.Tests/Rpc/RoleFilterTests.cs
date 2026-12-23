@@ -27,6 +27,7 @@ public sealed class RoleFilterTests
     [InlineData(RpcMethods.DaemonShutdown, false)]
     [InlineData(RpcMethods.ToolsList, false)]
     [InlineData(RpcMethods.McpStatus, false)]
+    [InlineData(RpcMethods.BoardGet, false)]
     [InlineData(RpcMethods.StateSet, false)]
     [InlineData(RpcMethods.UsageGet, false)]
     public void RoleplayDesktop_IsLimitedToItsLaneAndTurns(string method, bool expected)
@@ -41,6 +42,8 @@ public sealed class RoleFilterTests
     [InlineData(RpcMethods.ConfigGet, true)]
     [InlineData(RpcMethods.IndexList, true)]
     [InlineData(RpcMethods.ToolsList, true)]
+    [InlineData(RpcMethods.BoardGet, true)]
+    [InlineData(RpcMethods.BoardTask, true)]
     [InlineData(RpcMethods.McpStatus, true)]
     [InlineData(RpcMethods.StateSet, true)]
     [InlineData(RpcMethods.UsageGet, true)]

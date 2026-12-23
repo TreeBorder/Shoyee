@@ -13,8 +13,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-BUILD="$ROOT/src/Shoyee.Daemon/bin/Release/net10.0"
-CTL_DIR="$ROOT/src/Shoyee.Ctl/bin/Release/net10.0"
+BUILD="$ROOT/src/Shoyee.Daemon/bin/Release/net11.0"
+CTL_DIR="$ROOT/src/Shoyee.Ctl/bin/Release/net11.0"
 CTL="$CTL_DIR/shoyee-ctl"
 DESKTOP_TMP="$ROOT/src/Shoyee.Desktop/bin/Release/publish-osx"
 APP="$BUILD/筱义.app"
@@ -56,20 +56,44 @@ ditto "$DESKTOP_TMP"/ "$APP/Contents/MacOS"/
 find "$APP/Contents/MacOS" -name '*.pdb' -delete
 mv "$APP/Contents/MacOS/Shoyee.Desktop" "$APP/Contents/MacOS/shoyee-desktop"
 
-# 上面复制 daemon/desktop 会让 build-app 的签名失效；整包再签一次
-IDENTITY="${SHOYEE_CODESIGN_IDENTITY:-}"
-if [ -z "$IDENTITY" ]; then
-    IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
-        | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' \
-        | head -n 1)"
+# 上面复制 daemon/desktop 会让 build-app 的签名失效；整包再签一次。
+#
+# 两张证书分开用：
+#   Shoyee App Local Dev    → 整个 bundle（桌面端、菜单栏、ctl），决定 LaunchServices/通知归属
+#   Shoyee Daemon Local Dev → Contents/Resources/daemon/shoyee-daemon，单独给一个稳定标识
+# 两张都要在「钥匙串访问」里设成「始终信任」，否则 security find-identity 不认，会退到 ad-hoc。
+#
+# 先签 daemon 再签整包：--deep 不进 Contents/Resources，不会覆盖 daemon 自己的签名；
+# 反过来先签整包再改 daemon，会破坏外层 CodeResources 封条。
+pick_identity() {   # $1 = 环境变量名，$2 = 证书名
+    local env_value="${!1:-}"
+    if [ -n "$env_value" ]; then
+        echo "$env_value"
+        return
+    fi
+    local found
+    found="$(security find-identity -v -p codesigning 2>/dev/null \
+        | sed -n "s/.*\"\\($2\\)\".*/\\1/p" | head -n 1)"
+    if [ -z "$found" ] && security find-certificate -c "$2" >/dev/null 2>&1; then
+        echo "警告：证书「$2」在钥匙串里但未被信任，签名退回 ad-hoc（钥匙串访问 → 该证书 → 信任 → 始终信任）" >&2
+    fi
+    echo "$found"
+}
+
+APP_IDENTITY="$(pick_identity SHOYEE_CODESIGN_IDENTITY "Shoyee App Local Dev")"
+if [ -z "$APP_IDENTITY" ]; then
+    APP_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+        | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1)"
 fi
-if [ -z "$IDENTITY" ]; then
-    IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
-        | sed -n 's/.*"\(BorderTools Local Dev\)".*/\1/p' \
-        | head -n 1)"
+DAEMON_IDENTITY="$(pick_identity SHOYEE_DAEMON_CODESIGN_IDENTITY "Shoyee Daemon Local Dev")"
+
+if [ -n "$DAEMON_IDENTITY" ]; then
+    codesign --force --sign "$DAEMON_IDENTITY" --identifier com.shoyee.daemon \
+        "$APP/Contents/Resources/daemon/shoyee-daemon"
 fi
-if [ -n "$IDENTITY" ]; then
-    codesign --force --deep --sign "$IDENTITY" "$APP"
+
+if [ -n "$APP_IDENTITY" ]; then
+    codesign --force --deep --sign "$APP_IDENTITY" "$APP"
 else
     codesign --force --deep --sign - "$APP"
 fi
@@ -85,4 +109,12 @@ done
 ditto "$APP" "$DEST"
 
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST"
+
+# 装完必须重启 daemon：launchd 里的进程不会因为磁盘上的文件被换掉而换代码，
+# 不清一次就会出现「跑的是旧构建」——旧进程的签名与刚授权的 TCC 对不上（全盘访问授了也没用），
+# 菜单栏也还是旧包里的那个，甚至因为旧二进制被覆盖而直接退出且不再拉起。
+if launchctl print "gui/$(id -u)/com.shoyee.daemon" >/dev/null 2>&1; then
+    launchctl kickstart -k "gui/$(id -u)/com.shoyee.daemon"
+    echo "已重启 com.shoyee.daemon"
+fi
 echo "已安装：${DEST}（bundle id com.shoyee.app，显示名 筱义）"

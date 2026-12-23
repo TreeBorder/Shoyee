@@ -105,6 +105,7 @@ public sealed class EventHub : ITurnEventSink, IClientPresence
         TurnDeltaEvent e => e.LaneId,
         TurnThinkingEvent e => e.LaneId,
         TurnToolEvent e => e.LaneId,
+        TurnContextEvent e => e.LaneId,
         TurnCompletedEvent e => e.LaneId,
         TurnFailedEvent e => e.LaneId,
         ApprovalRequestDto e => e.LaneId,

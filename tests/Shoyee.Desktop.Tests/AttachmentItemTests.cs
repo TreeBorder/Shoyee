@@ -88,6 +88,50 @@ public sealed class AttachmentItemTests
         Assert.True(item.HasActionError);
     }
 
+    [Fact]
+    public void MissingFileCannotBeRevealedOrShared()
+    {
+        var item = new AttachmentItem
+        {
+            Kind = AttachmentKind.File,
+            FileName = "gone.pdf",
+            Meta = "1 MB",
+            Path = "/tmp/shoyee-missing-reveal.pdf",
+        };
+
+        Assert.False(item.CanReveal);
+        Assert.False(item.CanShare);
+
+        item.RevealCommand.Execute(null);
+        Assert.Equal("文件已移动或删除", item.ActionError);
+
+        item.ShareCommand.Execute(null);
+        Assert.Equal("文件已移动或删除", item.ActionError);
+    }
+
+    [Fact]
+    public void ExistingFileCanBeRevealedAndSharedOnMac()
+    {
+        var pdf = TempFile(".pdf");
+        try
+        {
+            var item = new AttachmentItem
+            {
+                Kind = AttachmentKind.File,
+                FileName = "报告.pdf",
+                Meta = "4 B",
+                Path = pdf,
+            };
+
+            Assert.True(item.CanReveal);
+            Assert.Equal(LocalFileSharing.IsSupported, item.CanShare);
+        }
+        finally
+        {
+            File.Delete(pdf);
+        }
+    }
+
     private static string TempFile(string extension)
     {
         var path = Path.Combine(Path.GetTempPath(), $"shoyee-{Guid.NewGuid():N}{extension}");

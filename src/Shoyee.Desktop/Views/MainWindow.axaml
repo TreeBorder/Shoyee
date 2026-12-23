@@ -83,6 +83,7 @@
             </Button>
             <Button Classes="side-nav" Classes.collapsed="{Binding IsSidebarCollapsed}"
                     Classes.active="{Binding IsBoardSection}"
+                    IsVisible="{Binding IsBoardAvailable}"
                     Command="{Binding OpenBoardCommand}" ToolTip.Tip="任务看板">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <PathIcon Data="{x:Static theming:IconGeometries.Board}" VerticalAlignment="Center" />
@@ -102,7 +103,7 @@
           </StackPanel>
 
           <!-- 对话列表（折叠时隐藏） -->
-          <Grid Grid.Row="3" RowDefinitions="Auto,Auto,Auto,*"
+          <Grid Grid.Row="3" RowDefinitions="Auto,Auto,Auto,*,Auto"
                 IsVisible="{Binding !IsSidebarCollapsed}">
             <StackPanel Grid.Row="0" Spacing="8">
               <Separator Margin="10,0,10,0" />
@@ -209,6 +210,11 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+
+            <Button Grid.Row="4" Content="加载更多…" Classes="ghost" FontSize="11.5"
+                    Margin="0,4,0,0" HorizontalAlignment="Stretch"
+                    IsVisible="{Binding Work.HasMoreSessions}"
+                    Command="{Binding Work.LoadMoreSessionsCommand}" />
           </Grid>
 
           <!-- 左下角：设置居左；明暗 / 折叠居右；折叠后三个按钮往上排 -->
@@ -369,6 +375,8 @@
         <ContentControl Content="{Binding Work}" IsVisible="{Binding IsChatSection}" />
 
         <ContentControl Content="{Binding Cron}" IsVisible="{Binding IsCronSection}" />
+
+        <ContentControl Content="{Binding Board}" IsVisible="{Binding IsBoardSection}" />
 
         <Border IsVisible="{Binding IsPlaceholderSection}"
                 Classes="card"

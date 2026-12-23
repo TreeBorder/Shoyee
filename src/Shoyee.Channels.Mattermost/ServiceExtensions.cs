@@ -22,8 +22,16 @@ public static class ServiceExtensions
             return services;
         }
 
-        services.AddShoyeeMattermostChannel(mattermost.Roleplay, LaneIds.For(LaneChannel.Mattermost, Mode.Roleplay));
-        services.AddShoyeeMattermostChannel(mattermost.Work, LaneIds.For(LaneChannel.Mattermost, Mode.Work));
+        if (mattermost.Roleplay is { } roleplay)
+        {
+            services.AddShoyeeMattermostChannel(roleplay, LaneIds.For(LaneChannel.Mattermost, Mode.Roleplay));
+        }
+
+        if (mattermost.Work is { } work)
+        {
+            services.AddShoyeeMattermostChannel(work, LaneIds.For(LaneChannel.Mattermost, Mode.Work));
+        }
+
         return services;
     }
 

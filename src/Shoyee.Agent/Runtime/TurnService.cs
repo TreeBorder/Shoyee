@@ -13,6 +13,7 @@ using Shoyee.Contracts.Domain;
 using Shoyee.Contracts.Dtos;
 using Shoyee.Contracts.Options;
 using Shoyee.Contracts.Rpc;
+using Shoyee.Contracts.Text;
 using Shoyee.Sessions.Lifecycle;
 using Shoyee.Sessions.Turns;
 using Shoyee.Storage.Abstractions;
@@ -552,7 +553,7 @@ public sealed class TurnService : ITurnService, ITurnDrain
                         _clock.GetLocalNow(),
                         new EventObserver(this, turn),
                         approvalHandler: (requests, token) => _approvals.RequestAsync(
-                            turn.SessionKey, turn.TurnId, turn.LaneId, requests, token),
+                            turn.SessionKey, turn.TurnId, turn.LaneId, turn.ReplyTarget, requests, token),
                         summarize: CreateSummarizer(),
                         cancellationToken: turn.Token,
                         systemInput: turn.SystemInput,
@@ -567,7 +568,9 @@ public sealed class TurnService : ITurnService, ITurnDrain
             }
             else
             {
-                var input = new ChatMessage(ChatRole.User, modelText);
+                // 工作模式：正文前带真实消息时间，避免模型把刚才说的事当成「昨天」
+                var inputText = MessageTimeTag.Prepend(modelText, _clock.GetLocalNow());
+                var input = new ChatMessage(ChatRole.User, inputText);
                 input = InputAttachments.Tag(input, turn.DisplayText, turn.Attachments);
                 if (turn.SystemInput)
                 {
@@ -584,7 +587,7 @@ public sealed class TurnService : ITurnService, ITurnDrain
                         new EventObserver(this, turn),
                         options: null,
                         approvalHandler: (requests, token) => _approvals.RequestAsync(
-                            turn.SessionKey, turn.TurnId, turn.LaneId, requests, token),
+                            turn.SessionKey, turn.TurnId, turn.LaneId, turn.ReplyTarget, requests, token),
                         cancellationToken: turn.Token,
                         softInterrupt: turn.ConsumeSoftInterrupt)
                     .ConfigureAwait(false);
@@ -1286,5 +1289,19 @@ public sealed class TurnService : ITurnService, ITurnDrain
                     callId,
                     arguments,
                     result)));
+
+        public override ValueTask OnUsageAsync(UsageCall call, CancellationToken cancellationToken = default)
+            => new(_owner.PublishAsync(
+                _turn,
+                RpcEvents.TurnContext,
+                new TurnContextEvent(
+                    _turn.TurnId,
+                    _turn.EventSessionId,
+                    new ContextUsage(
+                        call.InputTokens,
+                        call.OutputTokens,
+                        call.CacheHitTokens,
+                        _owner._clock.GetUtcNow()),
+                    _turn.LaneId)));
     }
 }

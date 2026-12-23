@@ -26,4 +26,14 @@ public interface IApprovalConsole
         string decidedBy,
         string? note = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>该会话是否处于免审批模式（<c>/autoapprove</c>，只在该会话内有效）。</summary>
+    /// <param name="sessionOrLaneId">会话 id；RP 用 Lane id。</param>
+    bool IsAutoApprove(string sessionOrLaneId);
+
+    /// <summary>开关该会话的免审批模式；开启后该会话的工具调用不再浮出审批。</summary>
+    /// <param name="sessionOrLaneId">会话 id；RP 用 Lane id。</param>
+    /// <param name="enabled">是否开启。</param>
+    /// <returns>设置后的状态。</returns>
+    bool SetAutoApprove(string sessionOrLaneId, bool enabled);
 }

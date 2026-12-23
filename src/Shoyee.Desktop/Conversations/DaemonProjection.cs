@@ -74,6 +74,7 @@ public static class DaemonProjection
                     {
                         items.Add(new ChatMessageItem
                         {
+                            MessageId = message.Id,
                             Kind = ChatEntryKind.Assistant,
                             Text = message.Text,
                             Time = time,
@@ -84,11 +85,12 @@ public static class DaemonProjection
                     var item = new ChatMessageItem
                     {
                         Kind = ChatEntryKind.Tool,
+                        MessageId = message.Id,
                         // 正文已经拆成上面的气泡；过程行只放调用参数 / 结果，避免重复
                         Text = "",
                         ToolName = message.ToolName,
                         ToolCallId = message.ToolCallId,
-                        Detail = message.ToolArguments ?? "",
+                        Detail = ConversationText.ClampToolDetail(message.ToolArguments),
                         Time = time,
                     };
                     items.Add(item);
@@ -104,17 +106,18 @@ public static class DaemonProjection
                 {
                     if (message.ToolCallId is { Length: > 0 } callId && tools.TryGetValue(callId, out var call))
                     {
-                        call.Result = message.ToolResult ?? message.Text;
+                        call.Result = ConversationText.ClampToolResult(message.ToolResult ?? message.Text);
                         break;
                     }
 
                     items.Add(new ChatMessageItem
                     {
                         Kind = ChatEntryKind.Tool,
-                        Text = message.Text,
+                        MessageId = message.Id,
+                        Text = ConversationText.ClampToolResult(message.Text),
                         ToolName = message.ToolName,
                         ToolCallId = message.ToolCallId,
-                        Result = message.ToolResult ?? "",
+                        Result = ConversationText.ClampToolResult(message.ToolResult),
                         Time = time,
                     });
                     break;
@@ -125,6 +128,7 @@ public static class DaemonProjection
                     items.Add(new ChatMessageItem
                     {
                         Kind = ChatEntryKind.SystemInput,
+                        MessageId = message.Id,
                         Text = message.Text,
                         Time = time,
                         Attachments = attachments,
@@ -137,6 +141,7 @@ public static class DaemonProjection
                     items.Add(new ChatMessageItem
                     {
                         Kind = ChatEntryKind.System,
+                        MessageId = message.Id,
                         Text = message.Text,
                         Time = time,
                     });
@@ -155,6 +160,7 @@ public static class DaemonProjection
                     {
                         items.Add(new ChatMessageItem
                         {
+                            MessageId = message.Id,
                             Kind = ChatEntryKind.Reasoning,
                             Text = ConversationText.ClampReasoning(message.Thinking),
                             Time = time,
@@ -166,6 +172,7 @@ public static class DaemonProjection
                         // 旧数据（或导入数据）里的系统注入没有独立种类，靠内容识别；照样折叠 + 默认隐藏。
                         items.Add(new ChatMessageItem
                         {
+                            MessageId = message.Id,
                             Kind = ChatEntryKind.SystemInput,
                             Text = message.Text,
                             Time = time,
@@ -177,7 +184,7 @@ public static class DaemonProjection
                     if (message.Role == MessageRole.Assistant && message.Kind == MessageKind.Text)
                     {
                         // 助手正文里的本地文件链接独立成泡：一个文件一个气泡，前后文字各成一段
-                        items.AddRange(ToBubbleItems(message.Text, time, attachments));
+                        items.AddRange(ToBubbleItems(message.Text, time, attachments, message.Id));
                         break;
                     }
 
@@ -192,6 +199,7 @@ public static class DaemonProjection
                     items.Add(new ChatMessageItem
                     {
                         Kind = kind,
+                        MessageId = message.Id,
                         Text = message.Text,
                         Time = time,
                         ToolName = kind == ChatEntryKind.Tool ? message.ToolName : null,
@@ -216,7 +224,8 @@ public static class DaemonProjection
     public static IReadOnlyList<ChatMessageItem> ToBubbleItems(
         string text,
         string time,
-        IReadOnlyList<AttachmentItem>? attachments = null)
+        IReadOnlyList<AttachmentItem>? attachments = null,
+        long messageId = 0)
     {
         var bubbles = LocalFileLinkParser.Split(text);
         if (bubbles.Count == 0)
@@ -226,6 +235,7 @@ public static class DaemonProjection
                 new ChatMessageItem
                 {
                     Kind = ChatEntryKind.Assistant,
+                    MessageId = messageId,
                     Text = text,
                     Time = time,
                     Attachments = attachments ?? [],
@@ -240,6 +250,7 @@ public static class DaemonProjection
                 new ChatMessageItem
                 {
                     Kind = ChatEntryKind.Assistant,
+                    MessageId = messageId,
                     Text = text,
                     Time = time,
                     Attachments = attachments ?? [],
@@ -255,6 +266,7 @@ public static class DaemonProjection
                 items.Add(new ChatMessageItem
                 {
                     Kind = ChatEntryKind.Assistant,
+                    MessageId = messageId,
                     Text = bubble.Text,
                     Time = time,
                 });
@@ -267,6 +279,7 @@ public static class DaemonProjection
             items.Add(new ChatMessageItem
             {
                 Kind = isImage ? ChatEntryKind.Image : ChatEntryKind.File,
+                MessageId = messageId,
                 Time = time,
                 ImageSource = isImage ? path : null,
                 FilePath = path,
@@ -282,6 +295,7 @@ public static class DaemonProjection
                 target = new ChatMessageItem
                 {
                     Kind = ChatEntryKind.Assistant,
+                    MessageId = messageId,
                     Time = time,
                 };
                 items.Add(target);

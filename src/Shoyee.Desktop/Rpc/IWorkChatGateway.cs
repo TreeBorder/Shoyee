@@ -16,14 +16,25 @@ public interface IWorkChatGateway
     /// <summary>服务端事件（事件名，载荷）；回调在读取线程上，订阅方自己切 UI 线程。</summary>
     event Action<string, JsonElement>? EventReceived;
 
-    /// <summary>工作会话列表（按最后活跃倒序）。</summary>
+    /// <summary>工作会话列表（按最后活跃倒序，游标分页）。</summary>
+    /// <param name="cursor">上一页的 <c>nextCursor</c>；null = 第一页。</param>
+    /// <param name="limit">本页条数（1–200）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    Task<IReadOnlyList<SessionSummary>> ListSessionsAsync(CancellationToken cancellationToken = default);
+    Task<PageResult<SessionSummary>> ListSessionsAsync(
+        string? cursor = null,
+        int limit = 50,
+        CancellationToken cancellationToken = default);
 
-    /// <summary>取一个会话的消息（按 id 升序，最多 200 条）。</summary>
+    /// <summary>取一个会话的消息（按 id 升序）；带 <paramref name="beforeId"/> 时向前翻页。</summary>
     /// <param name="sessionId">会话 id。</param>
+    /// <param name="beforeId">取该消息 id 之前的一页；null = 最新一页。</param>
+    /// <param name="limit">本页条数（1–200）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    Task<SessionMessagesResult> GetMessagesAsync(string sessionId, CancellationToken cancellationToken = default);
+    Task<SessionMessagesResult> GetMessagesAsync(
+        string sessionId,
+        long? beforeId = null,
+        int limit = 200,
+        CancellationToken cancellationToken = default);
 
     /// <summary>新建工作会话。</summary>
     /// <param name="title">标题；null = 默认。</param>

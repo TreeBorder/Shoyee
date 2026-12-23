@@ -7,8 +7,10 @@ namespace Shoyee.Channels.Mattermost;
 /// <summary>
 /// Mattermost REST API v4 薄客户端（不引第三方 SDK）：自检、发帖、传/取附件、typing。
 ///
-/// 两个 HttpClient 共用连接池但超时不同：API 15s；文件传/取 120s
+/// 两个 HttpClient 共用连接池但超时不同：API 30s；文件传/取 120s
 /// （线上实锤——批量发图共用 15s 超时全军覆没）。
+/// 超时放宽是因为建连（TCP + TLS）在这条链路上会抖到 3–9s，15s 会把本来能发出去的帖判死；
+/// 连接复用后单次往返只有约 50ms，所以空闲连接多留一会儿（3 分钟）比重连划算。
 /// </summary>
 internal sealed class MattermostClient : IDisposable
 {
@@ -20,11 +22,14 @@ internal sealed class MattermostClient : IDisposable
     /// <param name="token">bot token。</param>
     public MattermostClient(string serverUrl, string token)
     {
-        var handler = new SocketsHttpHandler();
+        var handler = new SocketsHttpHandler
+        {
+            PooledConnectionIdleTimeout = TimeSpan.FromMinutes(3),
+        };
         _http = new HttpClient(handler)
         {
             BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(15),
+            Timeout = TimeSpan.FromSeconds(30),
         };
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         _fileHttp = new HttpClient(handler, disposeHandler: false)

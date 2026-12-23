@@ -10,6 +10,7 @@ using Shoyee.Client.Transport;
 using Shoyee.Desktop.Media.Cutout;
 using Shoyee.Desktop.Rpc;
 using Shoyee.Desktop.Theming;
+using Shoyee.Desktop.ViewModels.Board;
 using Shoyee.Desktop.ViewModels.Cron;
 using Shoyee.Desktop.ViewModels.Import;
 using Shoyee.Desktop.ViewModels.Items;
@@ -31,6 +32,7 @@ public partial class MainViewModel : ViewModelBase
     private readonly IWorkChatGateway? _gateway;
     private readonly IRoleplayChatGateway? _roleplayGateway;
     private readonly ICronGateway? _cronGateway;
+    private readonly IBoardGateway? _boardGateway;
     private readonly ISettingsGateway? _settingsGateway;
     private readonly IPortraitCutout _portraitCutout = CutoutFactory.Create();
     private readonly Dictionary<SettingsSection, SettingsPageViewModel> _lastPageBySection = [];
@@ -41,6 +43,7 @@ public partial class MainViewModel : ViewModelBase
     private bool _workAttached;
     private bool _roleplayAttached;
     private bool _cronAttached;
+    private bool _boardAttached;
     private bool _settingsAttached;
     private SettingsPageViewModel? _editingPage;
 
@@ -58,6 +61,7 @@ public partial class MainViewModel : ViewModelBase
         Work = new WorkViewModel();
         Roleplay = new RoleplayViewModel();
         Cron = new CronViewModel();
+        Board = new BoardViewModel();
         Runtime = new SettingsRuntimeViewModel();
         ModelCatalog = new ModelCatalogViewModel();
         ChannelAccounts = new ChannelAccountsViewModel();
@@ -76,36 +80,48 @@ public partial class MainViewModel : ViewModelBase
         SelectedSectionItem = SettingsSections[0];
         SelectedPageItem = SelectedSectionItem.Pages[0];
 
+        // 整个「灌入持久化设置」阶段都不能落盘：每改一个属性都会触发 SaveAppearance，
+        // 而这时后面的属性（立绘路径、倍率等）还没赋值，写回去就是用半成品覆盖磁盘，
+        // 下次启动立绘就回落默认。守卫必须从第一行赋值前就打开。
         var settings = appearance?.Load() ?? new AppearanceSettings();
-        ThemePreference = settings.Theme;
-        AccentPreference = settings.Accent;
-        DisplayName = settings.DisplayName;
-        Tagline = settings.Tagline;
-        WorkspacePath = settings.WorkspacePath;
-        IsSidebarCollapsed = settings.SidebarCollapsed;
-        UserAvatarPath = settings.UserAvatarPath;
-        AgentAvatarPath = settings.AgentAvatarPath;
         _loadingSettings = true;
-        Import.LoadPaths(settings.ImportPaths);
-        Work.IsFullWidth = settings.ChatFillWidth;
-        Roleplay.IsFullWidth = settings.ChatFillWidth;
-        Work.ShowToolCalls = settings.ShowToolCalls;
-        Roleplay.ShowToolCalls = settings.ShowToolCalls;
-        Work.ShowReasoning = settings.ShowReasoning;
-        Roleplay.ShowReasoning = settings.ShowReasoning;
-        Work.SendOnEnter = settings.SendOnEnter;
-        Roleplay.SendOnEnter = settings.SendOnEnter;
-        Work.IsWideBubbles = settings.WideBubbles;
-        Roleplay.IsWideBubbles = settings.WideBubbles;
-        PreviewCommand = settings.PreviewCommand;
-        ModelCatalog.Apply(settings.Models);
-        _loadingSettings = false;
-        UpdateWorkModel();
-        Roleplay.PortraitScale = settings.PortraitScale;
-        Roleplay.PortraitPath = settings.PortraitPath;
-        Roleplay.PortraitSetter = SetRoleplayPortraitAsync;
-        ApplyAppearance();
-        ApplyAvatars();
+        try
+        {
+            ThemePreference = settings.Theme;
+            AccentPreference = settings.Accent;
+            DisplayName = settings.DisplayName;
+            Tagline = settings.Tagline;
+            WorkspacePath = settings.WorkspacePath;
+            IsSidebarCollapsed = settings.SidebarCollapsed;
+            UserAvatarPath = settings.UserAvatarPath;
+            AgentAvatarPath = settings.AgentAvatarPath;
+            Import.LoadPaths(settings.ImportPaths);
+            Work.IsFullWidth = settings.ChatFillWidth;
+            Roleplay.IsFullWidth = settings.ChatFillWidth;
+            Work.ShowToolCalls = settings.ShowToolCalls;
+            Work.ShowReasoning = settings.ShowReasoning;
+            Roleplay.ShowToolCalls = settings.RoleplayShowToolCalls;
+            Roleplay.ShowReasoning = settings.RoleplayShowReasoning;
+            Work.SendOnEnter = settings.SendOnEnter;
+            Roleplay.SendOnEnter = settings.SendOnEnter;
+            Work.IsWideBubbles = settings.WideBubbles;
+            Roleplay.IsWideBubbles = settings.WideBubbles;
+            PreviewCommand = settings.PreviewCommand;
+            ModelCatalog.Apply(settings.Models);
+            UpdateWorkModel();
+            Roleplay.PortraitScale = settings.PortraitScale;
+            // 应用数据里那自立绘文件才是真源：旧版本可能在启动时把 PortraitPath 写丢，
+            // 只要文件还在就继续用它，不要求用户重新抠一次。
+            var storedPortrait = StoredPortraitPath();
+            Roleplay.PortraitPath = File.Exists(storedPortrait) ? storedPortrait : settings.PortraitPath;
+            Roleplay.PortraitSetter = SetRoleplayPortraitAsync;
+            ApplyAppearance();
+            ApplyAvatars();
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
 
         ModelCatalog.Changed += OnModelCatalogChanged;
 
@@ -122,6 +138,7 @@ public partial class MainViewModel : ViewModelBase
             _gateway = new DaemonWorkChatGateway(_daemon);
             _roleplayGateway = new DaemonRoleplayChatGateway(_daemon);
             _cronGateway = new DaemonCronGateway(_daemon);
+            _boardGateway = new DaemonBoardGateway(_daemon);
             _settingsGateway = new DaemonSettingsGateway(_daemon);
             _daemon.StateChanged += OnDaemonStateChanged;
             _daemon.Start();
@@ -311,8 +328,8 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>是否在设置页。</summary>
     public bool IsSettingsSection => SelectedSection == AppSection.Settings;
 
-    /// <summary>是否显示占位页（设置页不是占位页）。</summary>
-    public bool IsPlaceholderSection => SelectedSection is not (AppSection.Chat or AppSection.Settings or AppSection.Cron);
+    /// <summary>是否显示占位页（设置页 / 定时任务 / 看板都不是占位页）。</summary>
+    public bool IsPlaceholderSection => SelectedSection is not (AppSection.Chat or AppSection.Settings or AppSection.Cron or AppSection.Board);
 
     /// <summary>设置页是否停在外观与对话子页。</summary>
     public bool IsAppearanceSettings => SelectedPageItem.Key == "local.appearance";
@@ -397,7 +414,6 @@ public partial class MainViewModel : ViewModelBase
     public string PlaceholderTitle => SelectedSection switch
     {
         AppSection.Cron => "定时任务",
-        AppSection.Board => "任务看板",
         AppSection.Favorites => "收藏对话",
         _ => "",
     };
@@ -406,7 +422,6 @@ public partial class MainViewModel : ViewModelBase
     public string PlaceholderGlyph => SelectedSection switch
     {
         AppSection.Cron => "◷",
-        AppSection.Board => "▤",
         AppSection.Favorites => "☆",
         _ => "·",
     };
@@ -415,7 +430,6 @@ public partial class MainViewModel : ViewModelBase
     public string PlaceholderHint => SelectedSection switch
     {
         AppSection.Cron => "任务页会读 cron.list / cron.get / cron.executions；任务只能由模型用 cron 工具创建。",
-        AppSection.Board => "任务看板预留 Squad 接入位：按状态分列展示同事提交的任务与产物。",
         AppSection.Favorites => "收藏 / 置顶的对话会集中在这里；先把列表项的置顶状态做出来，再接 session 侧接口。",
         _ => "",
     };
@@ -428,6 +442,9 @@ public partial class MainViewModel : ViewModelBase
 
     /// <summary>定时任务页视图模型。</summary>
     public CronViewModel Cron { get; }
+
+    /// <summary>任务看板页视图模型（只读）。</summary>
+    public BoardViewModel Board { get; }
 
     /// <summary>设置页的只读运行数据（配置原文 / 路径 / 工具 / MCP）。</summary>
     public SettingsRuntimeViewModel Runtime { get; }
@@ -451,6 +468,13 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>当前是否连着 daemon。</summary>
     [ObservableProperty]
     public partial bool IsConnected { get; set; }
+
+    /// <summary>
+    /// daemon 是否声明了 <c>board</c> 能力位。没连上、没配网关或服务端没这个能力时为 false，
+    /// 左侧导航据此隐藏「任务看板」入口。
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsBoardAvailable { get; set; }
 
     /// <summary>新建对话（占位）并回到对话页。</summary>
     [RelayCommand]
@@ -484,9 +508,19 @@ public partial class MainViewModel : ViewModelBase
         Cron.EnsureLoaded();
     }
 
-    /// <summary>打开任务看板。</summary>
+    /// <summary>打开任务看板；daemon 没有 board 能力位时留在对话页。</summary>
     [RelayCommand]
-    private void OpenBoard() => SelectedSection = AppSection.Board;
+    private void OpenBoard()
+    {
+        if (!IsBoardAvailable)
+        {
+            SelectedSection = AppSection.Chat;
+            return;
+        }
+
+        SelectedSection = AppSection.Board;
+        Board.EnsureLoaded();
+    }
 
     /// <summary>打开收藏对话。</summary>
     [RelayCommand]
@@ -588,9 +622,31 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ResetAgentAvatar() => AgentAvatarPath = null;
 
-    /// <summary>恢复随包默认立绘。</summary>
+    /// <summary>恢复随包默认立绘：同时删掉应用数据里存的那张，否则下次启动又会被重新采用。</summary>
     [RelayCommand]
-    private void ResetPortrait() => Roleplay.PortraitPath = null;
+    private void ResetPortrait()
+    {
+        Roleplay.PortraitPath = null;
+        try
+        {
+            File.Delete(StoredPortraitPath());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 删不掉也只是下次启动又回到这张立绘，不拦界面
+        }
+    }
+
+    /// <summary>
+    /// 立绘的固定落盘位置（应用数据 <c>portraits/portrait.png</c>）。
+    /// 路径是确定的，JSON 里的 <c>PortraitPath</c> 只当提示用；文件在就认它，
+    /// 这样即使旧版本把路径写丢（启动时半成品回写），立绘也不会回落默认。
+    /// </summary>
+    private string StoredPortraitPath()
+    {
+        var root = _appearance?.AppDataRoot ?? ShoyeePaths.Default.AppDataRoot;
+        return Path.Combine(root, "portraits", "portrait.png");
+    }
 
     /// <summary>
     /// 把图片气泡里的图抠成透明背景并替换立绘。
@@ -607,11 +663,8 @@ public partial class MainViewModel : ViewModelBase
         var cutout = await _portraitCutout.CreateAsync(source);
         try
         {
-            var root = _appearance?.AppDataRoot ?? ShoyeePaths.Default.AppDataRoot;
-            var directory = Path.Combine(root, "portraits");
-            Directory.CreateDirectory(directory);
-
-            var destination = Path.Combine(directory, "portrait.png");
+            var destination = StoredPortraitPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(cutout, destination, overwrite: true);
             Roleplay.PortraitPath = destination;
         }
@@ -834,7 +887,9 @@ public partial class MainViewModel : ViewModelBase
     private void OnDaemonStateChanged(DaemonConnectionState state)
         => Dispatcher.UIThread.Post(() => ApplyConnectionState(state));
 
-    private void ApplyConnectionState(DaemonConnectionState state)
+    /// <summary>把一次连接状态变化应用到界面（UI 线程）。测试直接调它模拟连接。</summary>
+    /// <param name="state">daemon 回报的状态。</param>
+    internal void ApplyConnectionState(DaemonConnectionState state)
     {
         IsConnected = state.Status == DaemonStatus.Connected;
         ConnectionText = state.Status switch
@@ -845,6 +900,12 @@ public partial class MainViewModel : ViewModelBase
             _ when state.Error is { Length: > 0 } error => $"未连接 · {error}",
             _ => "未连接 daemon",
         };
+
+        IsBoardAvailable = state.HasCapability("board");
+        if (!IsBoardAvailable && SelectedSection == AppSection.Board)
+        {
+            SelectedSection = AppSection.Chat;
+        }
 
         if (state.Workspace is { Length: > 0 } workspace)
         {
@@ -884,6 +945,25 @@ public partial class MainViewModel : ViewModelBase
                 Cron.EnsureLoaded();
             }
 
+            if (IsBoardAvailable && _boardGateway is not null)
+            {
+                if (!_boardAttached)
+                {
+                    _boardAttached = true;
+                    Board.AttachGateway(_boardGateway);
+                }
+                else
+                {
+                    Board.EnsureLoaded();
+                }
+            }
+            else
+            {
+                // 服务端没声明 board（或网关没配）：摘掉看板，入口同时隐藏
+                _boardAttached = false;
+                Board.DetachGateway();
+            }
+
             if (!_settingsAttached && _settingsGateway is not null)
             {
                 _settingsAttached = true;
@@ -902,6 +982,8 @@ public partial class MainViewModel : ViewModelBase
             Roleplay.DetachGateway();
             _cronAttached = false;
             Cron.DetachGateway();
+            _boardAttached = false;
+            Board.DetachGateway();
             _settingsAttached = false;
             Runtime.DetachGateway();
         }
@@ -910,6 +992,7 @@ public partial class MainViewModel : ViewModelBase
             Work.NotifyConnectionChanged();
             Roleplay.NotifyConnectionChanged();
             Cron.NotifyConnectionChanged();
+            Board.NotifyConnectionChanged();
             Runtime.NotifyConnectionChanged();
         }
     }
@@ -926,9 +1009,15 @@ public partial class MainViewModel : ViewModelBase
             SyncWidth(Work.IsFullWidth, source: Work);
         }
 
+        // 工具 / 思考的显示是两种模式各自独立的偏好，只各自落盘、不互相同步；
+        // 发送快捷键和气泡宽度是全局观感，仍然两边一起走。
         if (e.PropertyName is nameof(ConversationLayoutViewModel.ShowToolCalls)
-            or nameof(ConversationLayoutViewModel.ShowReasoning)
-            or nameof(ConversationLayoutViewModel.SendOnEnter)
+            or nameof(ConversationLayoutViewModel.ShowReasoning))
+        {
+            SaveAppearance();
+        }
+
+        if (e.PropertyName is nameof(ConversationLayoutViewModel.SendOnEnter)
             or nameof(ConversationLayoutViewModel.IsWideBubbles))
         {
             SyncChatOptions(source: Work);
@@ -955,8 +1044,12 @@ public partial class MainViewModel : ViewModelBase
         }
 
         if (e.PropertyName is nameof(ConversationLayoutViewModel.ShowToolCalls)
-            or nameof(ConversationLayoutViewModel.ShowReasoning)
-            or nameof(ConversationLayoutViewModel.SendOnEnter)
+            or nameof(ConversationLayoutViewModel.ShowReasoning))
+        {
+            SaveAppearance();
+        }
+
+        if (e.PropertyName is nameof(ConversationLayoutViewModel.SendOnEnter)
             or nameof(ConversationLayoutViewModel.IsWideBubbles))
         {
             SyncChatOptions(source: Roleplay);
@@ -975,16 +1068,12 @@ public partial class MainViewModel : ViewModelBase
         {
             if (source != Work)
             {
-                Work.ShowToolCalls = Roleplay.ShowToolCalls;
-                Work.ShowReasoning = Roleplay.ShowReasoning;
                 Work.SendOnEnter = Roleplay.SendOnEnter;
                 Work.IsWideBubbles = Roleplay.IsWideBubbles;
             }
 
             if (source != Roleplay)
             {
-                Roleplay.ShowToolCalls = Work.ShowToolCalls;
-                Roleplay.ShowReasoning = Work.ShowReasoning;
                 Roleplay.SendOnEnter = Work.SendOnEnter;
                 Roleplay.IsWideBubbles = Work.IsWideBubbles;
             }
@@ -1049,12 +1138,14 @@ public partial class MainViewModel : ViewModelBase
         Import.ExportPaths().ToDictionary(pair => pair.Key, pair => pair.Value),
         ShowToolCalls: Work.ShowToolCalls,
         ShowReasoning: Work.ShowReasoning,
+        RoleplayShowToolCalls: Roleplay.ShowToolCalls,
+        RoleplayShowReasoning: Roleplay.ShowReasoning,
         SendOnEnter: Work.SendOnEnter,
         Models: ModelCatalog.ToSettings(),
         WideBubbles: Work.IsWideBubbles,
         PreviewCommand: PreviewCommand,
         PortraitPath: Roleplay.PortraitPath,
-        SettingsVersion: 2);
+        SettingsVersion: AppearanceService.CurrentSettingsVersion);
 
     private void ApplyAppearance()
     {

@@ -14,8 +14,10 @@ namespace Shoyee.Desktop.Theming;
 /// <param name="UserAvatarPath">用户头像文件（绝对路径，空 = 默认剪影）。</param>
 /// <param name="AgentAvatarPath">智能体头像文件（绝对路径，空 = 内置头像）。</param>
 /// <param name="ImportPaths">会话导入来源 id → 上次使用的路径。</param>
-/// <param name="ShowToolCalls">聊天区是否显示工具调用行。</param>
-/// <param name="ShowReasoning">聊天区是否显示思考过程。</param>
+/// <param name="ShowToolCalls">工作模式聊天区是否显示工具调用行。</param>
+/// <param name="ShowReasoning">工作模式聊天区是否显示思考过程。</param>
+/// <param name="RoleplayShowToolCalls">角色模式是否显示工具调用行（与工作模式独立）。</param>
+/// <param name="RoleplayShowReasoning">角色模式是否显示思考过程（与工作模式独立）。</param>
 /// <param name="SendOnEnter">发送快捷键：true = Enter 发送；false = Enter 换行。</param>
 /// <param name="Models">模型配置：接入列表 + 场景绑定。</param>
 /// <param name="MainModel">旧版主模型档位；只用于迁移早期 <c>desktop.json</c>，新保存不再写。</param>
@@ -38,7 +40,7 @@ public sealed record AppearanceSettings(
     string? AgentAvatarPath = null,
     Dictionary<string, string>? ImportPaths = null,
     bool ShowToolCalls = true,
-    bool ShowReasoning = false,
+    bool ShowReasoning = true,
     bool SendOnEnter = false,
     ModelCatalogSettings? Models = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelProfileSettings? MainModel = null,
@@ -47,4 +49,6 @@ public sealed record AppearanceSettings(
     bool WideBubbles = false,
     string PreviewCommand = "",
     string? PortraitPath = null,
+    bool RoleplayShowToolCalls = false,
+    bool RoleplayShowReasoning = false,
     int SettingsVersion = 0);

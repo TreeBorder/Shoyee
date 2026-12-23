@@ -80,6 +80,35 @@ public sealed class ApprovalCommandTests
     }
 
     [Fact]
+    public async Task AutoApprove_TogglesPerSession_AndRepliesState()
+    {
+        var approvals = new FakeApprovalConsole();
+        var command = new AutoApproveCommand(approvals);
+
+        var on = await command.HandleAsync(Context);
+        Assert.True(approvals.IsAutoApprove("ses_1"));
+        Assert.Contains("已开启", on);
+        Assert.False(approvals.IsAutoApprove("ses_2"));
+
+        var off = await command.HandleAsync(Context);
+        Assert.False(approvals.IsAutoApprove("ses_1"));
+        Assert.Contains("已关闭", off);
+    }
+
+    [Fact]
+    public async Task AutoApprove_AcceptsExplicitOnOffAndRejectsJunk()
+    {
+        var approvals = new FakeApprovalConsole();
+        var command = new AutoApproveCommand(approvals);
+
+        Assert.Contains("已开启", await command.HandleAsync(Context with { Arguments = "ON" }));
+        Assert.Contains("已开启", await command.HandleAsync(Context with { Arguments = "on" }));
+        Assert.Contains("已关闭", await command.HandleAsync(Context with { Arguments = "off" }));
+        Assert.Contains("用法", await command.HandleAsync(Context with { Arguments = "maybe" }));
+        Assert.False(approvals.IsAutoApprove("ses_1"));
+    }
+
+    [Fact]
     public async Task Stop_CancelsCurrentTurnOfTarget()
     {
         var turns = new StubTurnService();

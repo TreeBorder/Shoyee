@@ -706,6 +706,48 @@ public sealed class StorageIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 定时任务的执行会话不进会话列表_删除任务后归档不再冒出()
+    {
+        var lane = await _fixture.CreateLaneAsync(Mode.Work, LaneChannel.Mattermost);
+        var now = DateTimeOffset.UtcNow;
+        var tag = Guid.NewGuid().ToString("N");
+        var taskSession = $"ses_{tag}_task";
+        var normalSession = $"ses_{tag}_normal";
+        await _fixture.Sessions.CreateAsync(new SessionRecord(
+            taskSession, Mode.Work, LaneChannel.Desktop, null,
+            "desktop:work:" + tag, $"定时任务：汇报", null, now, now, false));
+        await _fixture.Sessions.CreateAsync(new SessionRecord(
+            normalSession, Mode.Work, LaneChannel.Mattermost, lane,
+            $"mattermost:dm:{tag}", "日常对话", null, now, now, false));
+        await using (var context = await _fixture.Factory.CreateDbContextAsync())
+        {
+            context.CronJobs.Add(new CronJobEntity
+            {
+                Id = "job_" + tag,
+                Name = "汇报",
+                Schedule = "every:1h",
+                Payload = "hi",
+                SessionId = taskSession,
+                CreatedAt = now,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var listed = await _fixture.Sessions.ListAsync(Mode.Work, includeArchived: true, limit: 200);
+        Assert.DoesNotContain(listed, s => s.Id == taskSession);
+        Assert.Contains(listed, s => s.Id == normalSession);
+        var paged = await _fixture.Sessions.ListPageAsync(Mode.Work, null, false, null, null, 200);
+        Assert.DoesNotContain(paged, s => s.Id == taskSession);
+
+        // 删任务：关系一断，任务会话靠归档继续留在列表外（历史数据不删）
+        Assert.True(await _fixture.Cron.DeleteAsync("job_" + tag));
+        Assert.True((await _fixture.Sessions.GetAsync(taskSession))!.Archived);
+
+        var after = await _fixture.Sessions.ListAsync(Mode.Work, includeArchived: false, limit: 200);
+        Assert.DoesNotContain(after, s => s.Id == taskSession);
+    }
+
+    [Fact]
     public async Task 会话分页_按最后活跃倒序且游标不重不漏()
     {
         var lane = await _fixture.CreateLaneAsync(Mode.Work, LaneChannel.Mattermost);

@@ -85,8 +85,15 @@ public static class ConfigValidator
     {
         if (channels.Mattermost is { } mattermost)
         {
-            ValidateMattermost(mattermost.Roleplay, "channels.mattermost.roleplay", warnings);
-            ValidateMattermost(mattermost.Work, "channels.mattermost.work", warnings);
+            if (mattermost.Roleplay is { } roleplay)
+            {
+                ValidateMattermost(roleplay, "channels.mattermost.roleplay", warnings);
+            }
+
+            if (mattermost.Work is { } work)
+            {
+                ValidateMattermost(work, "channels.mattermost.work", warnings);
+            }
         }
 
         if (channels.WeChat is { } weChat)

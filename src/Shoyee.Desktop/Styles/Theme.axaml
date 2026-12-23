@@ -749,6 +749,47 @@
     <Setter Property="Padding" Value="10,6" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Foreground" Value="{DynamicResource ComboBoxItemForeground}" />
+  </Style>
+
+  <!-- 下拉弹层从存在框左边缘展开，不随最长项居中漂移 -->
+  <Style Selector="ComboBox /template/ Popup#PART_Popup">
+    <Setter Property="Placement" Value="BottomEdgeAlignedLeft" />
+  </Style>
+
+  <Style Selector="ComboBoxItem:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource ComboBoxItemForegroundPointerOver}" />
+  </Style>
+
+  <Style Selector="ComboBoxItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource ComboBoxItemForegroundSelected}" />
+  </Style>
+
+  <!-- 看板项目筛选用普通 Button + Flyout：项目选项会随任务刷新重建，
+       ComboBox 在 ObservableCollection.Clear() 时会丢选中并触发回退。 -->
+  <Style Selector="Button.filterCombo">
+    <Setter Property="Background" Value="{DynamicResource BgRaisedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSoftBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+
+  <Style Selector="Button.menuItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+
+  <Style Selector="Button.menuItem:pointerover">
+    <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
   </Style>
 
   <Style Selector="CheckBox">

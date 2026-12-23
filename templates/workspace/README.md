@@ -28,4 +28,4 @@ cp -R templates/workspace ~/Shoyee
 - 人设与记忆是**文件**，只在新建会话时读一次；`/new` 是重载点。
 - `config.json` 里的密钥一律写 `${ENV}` 名称，**不要写明文**。
 - `state.db`、`.logs/`、`assets/generated/`、`.env` 都是运行时产物，不随模板走。
-- 图片能力需要自备 ComfyUI 工作流与词表（放在 `.comfyui/`）；不配置就不挂载生图工具。
+- 图片能力需要自备 ComfyUI 工作流与词表（放在 `.comfyui/`），或配 `photo.provider = "sdcli"` 走本机命令行；不配置就不挂载生图工具。

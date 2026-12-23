@@ -174,37 +174,91 @@ public sealed class MattermostChannel : IChannelAdapter, IChannelSender, ITyping
     private async Task ListenAsync(IInboundSink sink, CancellationToken cancellationToken)
     {
         using var socket = new ClientWebSocket();
+        // 默认只发「无应答的 PONG」：对端静默死掉时 PONG 照样写进内核缓冲，客户端永远发现不了。
+        // 线上实锤——RP 那条 socket 一天收不到任何事件也不重连（TCP 还 ESTABLISHED，字节数不动）。
+        // 主动 PING 并要求 PONG：KeepAliveTimeout 内没回就中止连接，ReceiveAsync 抛异常 → 外层重连。
+        socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
+        socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(15);
         socket.Options.SetRequestHeader("Origin", _account.BaseUrl);
         await socket.ConnectAsync(_client.WebSocketUri, cancellationToken).ConfigureAwait(false);
+
+        var buffer = new byte[16 * 1024];
+        using var message = new MemoryStream();
 
         var token = _token;
         await SendJsonAsync(
             socket,
             $"{{\"seq\":1,\"action\":\"authentication_challenge\",\"data\":{{\"token\":\"{token}\"}}}}",
             cancellationToken).ConfigureAwait(false);
+
+        await AwaitAuthenticationAsync(socket, buffer, message, cancellationToken).ConfigureAwait(false);
         _logger.LogInformation("Mattermost {LaneId} WebSocket 已连接：{Uri}", LaneId, _client.WebSocketUri);
 
-        var buffer = new byte[16 * 1024];
-        using var message = new MemoryStream();
         while (!cancellationToken.IsCancellationRequested)
         {
-            message.SetLength(0);
-            WebSocketReceiveResult result;
-            do
-            {
-                result = await socket.ReceiveAsync(buffer, cancellationToken).ConfigureAwait(false);
-                if (result.MessageType == WebSocketMessageType.Close)
-                {
-                    throw new InvalidOperationException("Mattermost WebSocket 被关闭");
-                }
-
-                message.Write(buffer, 0, result.Count);
-            }
-            while (!result.EndOfMessage);
-
-            var json = Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
+            var json = await ReceiveTextAsync(socket, buffer, message, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("Mattermost WebSocket 被关闭");
             await HandleEventAsync(json, sink).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// 等鉴权回执：<c>hello</c> 之后是 <c>{"status":"OK","seq_reply":1}</c>。
+    /// 不等就开始读的话，鉴权失败只会表现成「连上了但永远没消息」——排查时看不出任何异常。
+    /// </summary>
+    private static async Task AwaitAuthenticationAsync(
+        ClientWebSocket socket,
+        byte[] buffer,
+        MemoryStream message,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        while (true)
+        {
+            var frame = await ReceiveTextAsync(socket, buffer, message, timeout.Token).ConfigureAwait(false);
+            if (frame is null)
+            {
+                throw new InvalidOperationException("Mattermost WebSocket 鉴权前被关闭");
+            }
+
+            if (!frame.Contains("\"seq_reply\":1", StringComparison.Ordinal))
+            {
+                continue; // hello 或其它先到的事件
+            }
+
+            if (!frame.Contains("\"status\":\"OK\"", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Mattermost WebSocket 鉴权失败：{(frame.Length > 200 ? frame[..200] : frame)}");
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>读一整帧文本；连接被关闭返回 null。</summary>
+    private static async Task<string?> ReceiveTextAsync(
+        ClientWebSocket socket,
+        byte[] buffer,
+        MemoryStream message,
+        CancellationToken cancellationToken)
+    {
+        message.SetLength(0);
+        WebSocketReceiveResult result;
+        do
+        {
+            result = await socket.ReceiveAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (result.MessageType == WebSocketMessageType.Close)
+            {
+                return null;
+            }
+
+            message.Write(buffer, 0, result.Count);
+        }
+        while (!result.EndOfMessage);
+
+        return Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
     }
 
     private async Task HandleEventAsync(string json, IInboundSink sink)

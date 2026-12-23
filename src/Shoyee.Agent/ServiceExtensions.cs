@@ -121,7 +121,15 @@ public static class ServiceExtensions
 
         // 没有 Gateway 时事件无人接收；Gateway 注册自己的 sink 后覆盖
         services.TryAddSingleton<ITurnEventSink, NullTurnEventSink>();
-        services.TryAddSingleton<ApprovalBroker>();
+        // 审批台带上工作区配置：框架侧的 AutoApprovalRules 之外再判一次（防漏判）
+        services.TryAddSingleton(static sp => new ApprovalBroker(
+            sp.GetRequiredService<ITurnEventSink>(),
+            sp.GetService<IApprovalRepository>(),
+            timeout: null,
+            clock: null,
+            logger: sp.GetService<ILogger<ApprovalBroker>>(),
+            autoApproveConfig: sp.GetService<WorkspaceConfig>(),
+            notesRoot: (sp.GetService<Shoyee.Notes.INotesProvider>() as Shoyee.Notes.ILocalNotesFiles)?.Root));
         services.TryAddSingleton<IApprovalConsole>(static sp => sp.GetRequiredService<ApprovalBroker>());
         // 后台进程完成回执：送回原会话（桌面走事件，IM 按 Lane 的 last_target 回贴）
         services.TryAddSingleton<IProcessCompletionSink>(static sp => new SessionProcessCompletionSink(

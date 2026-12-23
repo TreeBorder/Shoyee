@@ -13,6 +13,11 @@ namespace Shoyee.Contracts.Dtos;
 /// <param name="CreatedAt">发起时间（UTC）。</param>
 /// <param name="ExpiresAt">超时时间（UTC），过期按拒绝处理。</param>
 /// <param name="LaneId">所属 Lane（可见性过滤用）。</param>
+/// <param name="ReplyTarget">
+/// 本轮回投到 IM 的地址；桌面发起的轮次为 null。IM 旁路只对它非空且有地址的轮次发提示，
+/// 不能拿会话所属 Lane 的 <c>last_target</c> 兜底——否则桌面继续 Mattermost 会话时，
+/// 审批提示会跑到 Mattermost。
+/// </param>
 public sealed record ApprovalRequestDto(
     string ApprovalId,
     string SessionId,
@@ -22,7 +27,8 @@ public sealed record ApprovalRequestDto(
     JsonElement? Arguments,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
-    string? LaneId = null);
+    string? LaneId = null,
+    string? ReplyTarget = null);
 
 /// <summary>审批结论事件。</summary>
 /// <param name="ApprovalId">审批 id。</param>
@@ -30,9 +36,11 @@ public sealed record ApprovalRequestDto(
 /// <param name="DecidedAt">时间（UTC）。</param>
 /// <param name="SessionId">所属会话；RP 用 Lane id 占位。</param>
 /// <param name="LaneId">所属 Lane。</param>
+/// <param name="ReplyTarget">本轮回投到 IM 的地址；桌面发起的轮次为 null（批完不再恢复 IM typing）。</param>
 public sealed record ApprovalResolvedDto(
     string ApprovalId,
     ApprovalDecision Decision,
     DateTimeOffset DecidedAt,
     string? SessionId = null,
-    string? LaneId = null);
+    string? LaneId = null,
+    string? ReplyTarget = null);

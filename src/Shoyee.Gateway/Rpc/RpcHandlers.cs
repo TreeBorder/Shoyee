@@ -275,6 +275,57 @@ internal static class RpcHandlers
 
                 return await services.Mcp.ReloadAsync(ct).ConfigureAwait(false);
             },
+            [RpcMethods.BoardGet] = async (call, ct) =>
+            {
+                if (services.Board is null)
+                {
+                    throw new RpcException(
+                        RpcErrors.Internal,
+                        "任务看板未启用（在工作区 config.json 配置 board.enabled 与 board.url）");
+                }
+
+                var request = call.Parameters is null
+                    ? new BoardGetRequest()
+                    : call.Params<BoardGetRequest>();
+                return await services.Board.GetBoardAsync(request, ct).ConfigureAwait(false);
+            },
+            [RpcMethods.BoardTask] = async (call, ct) =>
+            {
+                if (services.Board is null)
+                {
+                    throw new RpcException(
+                        RpcErrors.Internal,
+                        "任务看板未启用（在工作区 config.json 配置 board.enabled 与 board.url）");
+                }
+
+                var taskId = call.RequireString("taskId");
+                return await services.Board.GetTaskAsync(taskId, ct).ConfigureAwait(false);
+            },
+            [RpcMethods.BoardMeta] = async (_, ct) =>
+            {
+                if (services.Board is null)
+                {
+                    throw new RpcException(
+                        RpcErrors.Internal,
+                        "任务看板未启用（在工作区 config.json 配置 board.enabled 与 board.url）");
+                }
+
+                return await services.Board.GetMetaAsync(ct).ConfigureAwait(false);
+            },
+            [RpcMethods.BoardTasks] = async (call, ct) =>
+            {
+                if (services.Board is null)
+                {
+                    throw new RpcException(
+                        RpcErrors.Internal,
+                        "任务看板未启用（在工作区 config.json 配置 board.enabled 与 board.url）");
+                }
+
+                var request = call.Parameters is null
+                    ? new BoardListRequest()
+                    : call.Params<BoardListRequest>();
+                return await services.Board.GetTasksAsync(request, ct).ConfigureAwait(false);
+            },
             [RpcMethods.StateSet] = async (call, ct) =>
             {
                 var request = call.Params<StateSetRequest>();

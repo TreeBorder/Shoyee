@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -14,6 +15,7 @@ public partial class WorkView : UserControl
 {
     private INotifyCollectionChanged? _messages;
     private bool _scrollQueued;
+    private bool _loadingOlder;
 
     /// <summary>创建视图。</summary>
     public WorkView()
@@ -23,6 +25,7 @@ public partial class WorkView : UserControl
         // 隧道阶段先判断发送快捷键，避免 TextBox 先把 Enter 当成换行吃掉
         ComposerBox.AddHandler(KeyDownEvent, OnComposerKeyDown, RoutingStrategies.Tunnel);
 
+        MessageScroller.ScrollChanged += OnScrollerScrollChanged;
         Loaded += (_, _) => ScrollToEnd();
         PropertyChanged += (_, e) =>
         {
@@ -50,7 +53,10 @@ public partial class WorkView : UserControl
     private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         TrackItems();
-        ScrollToEnd();
+        if (!_loadingOlder)
+        {
+            ScrollToEnd();
+        }
     }
 
     /// <summary>流式正文追加时气泡只在长高、不增删集合项；单独盯 Text，才能在底部时跟着滚。</summary>
@@ -80,6 +86,57 @@ public partial class WorkView : UserControl
         if (remaining <= 120)
         {
             ScrollToEnd();
+        }
+    }
+
+    /// <summary>不在末尾时显示「跳到最新」；上翻加载期间不动。</summary>
+    private void OnScrollerScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (_loadingOlder)
+        {
+            return;
+        }
+
+        UpdateJumpToLatest();
+    }
+
+    private void UpdateJumpToLatest()
+    {
+        var remaining = MessageScroller.Extent.Height - MessageScroller.Viewport.Height - MessageScroller.Offset.Y;
+        JumpToLatestButton.IsVisible = remaining > 240;
+    }
+
+    private void OnJumpToLatest(object? sender, RoutedEventArgs e) => ScrollToEnd();
+
+    /// <summary>「加载更早」：只由点击触发，加载后把视口锚在原来的位置。</summary>
+    private async void OnLoadOlder(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingOlder || DataContext is not WorkViewModel viewModel)
+        {
+            return;
+        }
+
+        _loadingOlder = true;
+        JumpToLatestButton.IsVisible = false;
+        var oldOffset = MessageScroller.Offset.Y;
+        var oldExtent = MessageScroller.Extent.Height;
+
+        try
+        {
+            await viewModel.LoadOlderMessagesAsync();
+        }
+        finally
+        {
+            // 等这一轮布局跑完再量，extent 才是最终值
+            Dispatcher.UIThread.Post(
+                () =>
+                {
+                    var delta = MessageScroller.Extent.Height - oldExtent;
+                    MessageScroller.Offset = new Vector(MessageScroller.Offset.X, oldOffset + Math.Max(0, delta));
+                    _loadingOlder = false;
+                    UpdateJumpToLatest();
+                },
+                DispatcherPriority.Background);
         }
     }
 

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shoyee.Contracts.Options;
+using Shoyee.Ocr;
 using Shoyee.Tools.Composition;
 using Shoyee.Tools.Files;
 using Shoyee.Tools.Mcp;
@@ -68,6 +69,7 @@ public static class ServiceExtensions
                 Processes: sp.GetService<ProcessRegistry>(),
                 Mcp: sp.GetService<McpToolset>(),
                 Web: sp.GetService<IWebProvider>(),
+                Ocr: sp.GetService<IOcrProvider>(),
                 States: sp.GetService<Shoyee.Storage.Abstractions.IStateRepository>(),
                 Synthesizer: sp.GetService<ISpeechSynthesizer>(),
                 Transcriber: sp.GetService<ISpeechTranscriber>(),
@@ -77,8 +79,19 @@ public static class ServiceExtensions
                 Cron: sp.GetService<Shoyee.Storage.Abstractions.ICronRepository>(),
                 CronScheduler: sp.GetService<global::Shoyee.Contracts.Abstractions.ICronScheduler>(),
                 Messages: sp.GetService<Shoyee.Storage.Abstractions.IMessageRepository>(),
-                Events: sp.GetService<Shoyee.Contracts.Abstractions.ITurnEventSink>())));
+                Events: sp.GetService<Shoyee.Contracts.Abstractions.ITurnEventSink>()),
+            // 审批诊断（规则挂载 / 未自动放行）：进 daemon 日志，定位误弹用
+            BuildApprovalDiagnostic(sp)));
 
         return services;
+    }
+
+    private static Action<string>? BuildApprovalDiagnostic(IServiceProvider sp)
+    {
+        var logger = sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()
+            ?.CreateLogger("Shoyee.Tools.Approval");
+        return logger is null
+            ? null
+            : message => Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger, "{Message}", message);
     }
 }

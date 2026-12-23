@@ -4,9 +4,6 @@
     <ProjectReference Include="..\Shoyee.Contracts\Shoyee.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-  </ItemGroup>
-  <ItemGroup>
     <InternalsVisibleTo Include="Shoyee.Notify.Email.Tests" />
   </ItemGroup>
 </Project>

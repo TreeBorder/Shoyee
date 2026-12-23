@@ -1,0 +1,401 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:board="using:Shoyee.Desktop.ViewModels.Board"
+             x:Class="Shoyee.Desktop.Views.BoardView"
+             x:DataType="board:BoardViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="28,10,28,20">
+
+    <!-- ================= 标题 ================= -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,4,0,12">
+      <StackPanel Spacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="任务看板" Classes="h1" />
+          <Border Classes="badge muted" VerticalAlignment="Center">
+            <TextBlock Text="只读" />
+          </Border>
+        </StackPanel>
+        <TextBlock Text="{Binding HeaderSubtitle}" Classes="caption" />
+        <TextBlock Text="{Binding TruncationText}" Classes="caption"
+                   Foreground="{DynamicResource GoldBrush}"
+                   IsVisible="{Binding IsTruncated}" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <ProgressBar IsIndeterminate="True" Width="48" Height="4"
+                     IsVisible="{Binding IsLoading}" VerticalAlignment="Center" />
+        <Button Content="刷新" Classes="ghost" Command="{Binding RefreshCommand}" />
+      </StackPanel>
+    </Grid>
+
+    <!-- ================= 筛选条 ================= -->
+    <Border Grid.Row="1" Classes="card" Padding="12,10" Margin="0,0,0,10">
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,*">
+          <StackPanel Spacing="3">
+            <TextBlock Text="状态" Classes="label" />
+            <ComboBox x:Name="StatusCombo" Width="146" ItemsSource="{Binding StatusFilters}"
+                      HorizontalContentAlignment="Left"
+                      SelectedItem="{Binding SelectedStatusFilter, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="board:BoardStatusFilter">
+                  <Grid>
+                    <Border Height="1" Margin="4,4"
+                            Background="{DynamicResource BorderSoftBrush}"
+                            IsVisible="{Binding IsSeparator}" />
+                    <TextBlock Text="{Binding DisplayLabel}"
+                               TextTrimming="CharacterEllipsis"
+                               IsVisible="{Binding !IsSeparator}" />
+                  </Grid>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Spacing="3" Margin="10,0,0,0">
+            <TextBlock Text="项目" Classes="label" />
+            <Button x:Name="ProjectButton" Classes="filterCombo" Width="150"
+                    HorizontalContentAlignment="Left">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding SelectedProject.DisplayLabel}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="▾" Classes="caption"
+                           Margin="6,0,0,0" VerticalAlignment="Center" />
+              </Grid>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <Border Background="{DynamicResource BgRaisedBrush}"
+                          BorderBrush="{DynamicResource BorderSoftBrush}"
+                          BorderThickness="1" CornerRadius="12" Padding="6"
+                          Width="240">
+                    <ScrollViewer MaxHeight="360">
+                      <ItemsControl ItemsSource="{Binding ProjectOptions}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="board:BoardFilterOption">
+                            <Grid>
+                              <Border Height="1" Margin="6,4"
+                                      Background="{DynamicResource BorderSoftBrush}"
+                                      IsVisible="{Binding IsSeparator}" />
+                              <Button Classes="menuItem" Content="{Binding DisplayLabel}"
+                                      HorizontalContentAlignment="Left"
+                                      IsVisible="{Binding !IsSeparator}"
+                                      Click="ProjectOption_Click" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                  </Border>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Spacing="3" Margin="10,0,0,0">
+            <TextBlock Text="员工" Classes="label" />
+            <ComboBox x:Name="EmployeeCombo" Width="210" ItemsSource="{Binding EmployeeOptions}"
+                      HorizontalContentAlignment="Left"
+                      SelectedItem="{Binding SelectedEmployee, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="board:BoardFilterOption">
+                  <Grid>
+                    <Border Height="1" Margin="4,4"
+                            Background="{DynamicResource BorderSoftBrush}"
+                            IsVisible="{Binding IsSeparator}" />
+                    <TextBlock Text="{Binding Label}"
+                               TextTrimming="CharacterEllipsis"
+                               IsVisible="{Binding !IsSeparator}" />
+                  </Grid>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+
+          <StackPanel Grid.Column="3" Spacing="3" Margin="10,0,0,0">
+            <TextBlock Text="时间" Classes="label" />
+            <ComboBox Width="118" ItemsSource="{Binding TimeFilters}"
+                      SelectedItem="{Binding SelectedTimeFilter, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="board:BoardTimeFilter">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto">
+          <StackPanel Spacing="3">
+            <TextBlock Text="排序" Classes="label" />
+            <ComboBox Width="132" ItemsSource="{Binding SortOptions}"
+                      SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="board:BoardSortOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+
+          <Button Grid.Column="1" Content="{Binding SortDirectionLabel}" Classes="ghost"
+                  FontSize="11.5" Width="86" HorizontalContentAlignment="Center"
+                  VerticalAlignment="Bottom" Margin="8,0,0,0"
+                  Command="{Binding ToggleSortDirectionCommand}" />
+
+          <StackPanel Grid.Column="2" Spacing="3" Margin="10,0,0,0">
+            <TextBlock Text="搜索" Classes="label" />
+            <TextBox Text="{Binding SearchText}" PlaceholderText="标题 / 编号 / 标签 / 项目"
+                     FontSize="11.5" MaxWidth="320" HorizontalAlignment="Left" />
+          </StackPanel>
+
+          <Button Grid.Column="3" Content="清空筛选" Classes="ghost" FontSize="11.5"
+                  VerticalAlignment="Bottom" Margin="10,0,0,0"
+                  Command="{Binding ClearFiltersCommand}" />
+        </Grid>
+      </Grid>
+    </Border>
+
+    <!-- ================= 错误条 ================= -->
+    <Border Grid.Row="2"
+            IsVisible="{Binding HasError}"
+            Background="{DynamicResource CardBrush}"
+            BorderBrush="{DynamicResource DangerBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Padding="12,8"
+            Margin="0,0,0,10">
+      <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource DangerBrush}"
+                 FontSize="11.5" TextWrapping="Wrap" />
+    </Border>
+
+    <!-- ================= 列表 + 详情 ================= -->
+    <Grid Grid.Row="3" ColumnDefinitions="340,16,*">
+
+      <!-- 左：任务列表 -->
+      <Grid Grid.Column="0">
+        <Border Classes="card" Padding="8">
+          <ListBox ItemsSource="{Binding Tasks}"
+                   SelectedItem="{Binding SelectedTask, Mode=TwoWay}"
+                   SelectionMode="Single">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="board:BoardTaskItem">
+                <!-- 内衬留白：hover/选中背景铺满整行，文字不能贴着背景边缘 -->
+                <Border Padding="10,8">
+                  <StackPanel Spacing="5">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding Title}" Classes="nav-title"
+                                 FontSize="12.5" FontWeight="SemiBold"
+                                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                 VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding PriorityMark}"
+                                 Classes="accent" FontSize="10.5" FontWeight="SemiBold"
+                                 Margin="6,0,0,0" VerticalAlignment="Top"
+                                 IsVisible="{Binding HasPriorityMark}"
+                                 ToolTip.Tip="{Binding PriorityLabel}" />
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Border Classes="badge muted" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding StatusLabel}" />
+                      </Border>
+                      <TextBlock Text="{Binding AssignedToLabel}" Classes="caption"
+                                 VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    </StackPanel>
+
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding ProjectLabel}" Classes="caption"
+                                 TextTrimming="CharacterEllipsis" MaxLines="1" />
+                      <TextBlock Grid.Column="1" Text="{Binding TimeText}" Classes="caption"
+                                 Margin="6,0,0,0" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasDue}">
+                      <TextBlock Text="{Binding DueText}" Classes="caption" />
+                      <TextBlock Grid.Column="1" Text="已逾期" Classes="caption"
+                                 Margin="6,0,0,0"
+                                 Foreground="{DynamicResource DangerBrush}"
+                                 IsVisible="{Binding IsOverdue}" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+
+        <!-- 空列表 / 未连接 -->
+        <Border Classes="card" Padding="18" VerticalAlignment="Top"
+                IsVisible="{Binding IsEmpty}">
+          <StackPanel Spacing="7">
+            <TextBlock Text="没有符合条件的任务" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="换个状态、项目或员工，或者清空筛选再看。"
+                       Classes="caption" LineHeight="18" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="18" VerticalAlignment="Top"
+                IsVisible="{Binding !IsLive}">
+          <StackPanel Spacing="7">
+            <TextBlock Text="未连接 daemon" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="任务看板要读 daemon 的 board.meta / board.tasks；连接恢复后会自动重新载入。"
+                       Classes="caption" LineHeight="18" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- 右：详情 -->
+      <Grid Grid.Column="2">
+        <Border Classes="card" Padding="22" IsVisible="{Binding !HasSelection}"
+                VerticalAlignment="Top">
+          <StackPanel Spacing="7">
+            <TextBlock Text="从左侧选一个任务看详情。" Classes="dim" />
+            <TextBlock Text="详情走 board.task；子任务、完成摘要、失败 / 取消原因都在这里。"
+                       Classes="caption" LineHeight="17" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <ScrollViewer IsVisible="{Binding HasSelection}" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="14" Margin="0,0,6,0">
+
+            <!-- 标题 + 徽标 -->
+            <StackPanel Spacing="6">
+              <TextBlock Text="{Binding SelectedTask.Title}" Classes="h2" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Border Classes="badge">
+                  <TextBlock Text="{Binding SelectedTask.StatusLabel}" />
+                </Border>
+                <Border Classes="badge muted">
+                  <TextBlock Text="{Binding SelectedTask.PriorityLabel}" />
+                </Border>
+                <Border Classes="badge muted" IsVisible="{Binding SelectedTask.IsSubtask}">
+                  <TextBlock Text="子任务" />
+                </Border>
+                <Border Classes="badge gold" IsVisible="{Binding SelectedTask.IsOverdue}">
+                  <TextBlock Text="已逾期" />
+                </Border>
+                <Button Content="复制 ID" Classes="ghost" FontSize="11" Padding="8,2"
+                        Click="CopyId_Click"
+                        ToolTip.Tip="复制任务 ID（⌘⇧C / Ctrl+Shift+C）" />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- 基本信息 -->
+            <Border Classes="card" Padding="14">
+              <Grid ColumnDefinitions="72,*"
+                    RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                    RowSpacing="7">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="编号" Classes="muted" FontSize="11.5" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedTask.Id}"
+                           Classes="mono" FontSize="11.5"
+                           ToolTip.Tip="⌘⇧C / Ctrl+Shift+C 复制 ID" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="项目" Classes="muted" FontSize="11.5" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedTask.ProjectLabel}"
+                           FontSize="12" TextWrapping="Wrap" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="认领员工" Classes="muted" FontSize="11.5" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedTask.AssignedToLabel}"
+                           FontSize="12" />
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="创建" Classes="muted" FontSize="11.5" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedTask.CreatedText}" FontSize="12" />
+
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="更新" Classes="muted" FontSize="11.5" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SelectedTask.UpdatedText}" FontSize="12" />
+
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="完成" Classes="muted" FontSize="11.5" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SelectedTask.CompletedText}" FontSize="12" />
+
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="截止" Classes="muted" FontSize="11.5" />
+                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding SelectedTask.DueText}" FontSize="12"
+                           Foreground="{DynamicResource DangerBrush}"
+                           IsVisible="{Binding SelectedTask.IsOverdue}" />
+                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding SelectedTask.DueText}" FontSize="12"
+                           IsVisible="{Binding SelectedTask.IsNotOverdue}" />
+
+                <TextBlock Grid.Row="7" Grid.Column="0" Text="来源" Classes="muted" FontSize="11.5" />
+                <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding SelectedTask.Source}"
+                           Classes="mono" FontSize="11" TextWrapping="Wrap" />
+
+                <TextBlock Grid.Row="8" Grid.Column="0" Text="标签" Classes="muted" FontSize="11.5"
+                           IsVisible="{Binding SelectedTask.HasTags}" />
+                <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding SelectedTask.TagsText}"
+                           Classes="caption" FontSize="11.5" TextWrapping="Wrap"
+                           IsVisible="{Binding SelectedTask.HasTags}" />
+              </Grid>
+            </Border>
+
+            <!-- 描述 -->
+            <StackPanel Spacing="6" IsVisible="{Binding SelectedTask.HasDescription}">
+              <TextBlock Text="描述" Classes="label" />
+              <Border Background="{DynamicResource ComposerBrush}"
+                      BorderBrush="{DynamicResource BorderSoftBrush}"
+                      BorderThickness="1" CornerRadius="12" Padding="12,10">
+                <SelectableTextBlock Text="{Binding SelectedTask.Description}"
+                                     FontSize="11.5" LineHeight="18" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+
+            <!-- 完成摘要 -->
+            <StackPanel Spacing="6" IsVisible="{Binding SelectedTask.HasResultSummary}">
+              <TextBlock Text="完成摘要" Classes="label" />
+              <Border Classes="card" Padding="12,10">
+                <SelectableTextBlock Text="{Binding SelectedTask.ResultSummary}"
+                                     FontSize="11.5" LineHeight="18" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+
+            <!-- 失败原因 -->
+            <StackPanel Spacing="6" IsVisible="{Binding SelectedTask.HasErrorMessage}">
+              <TextBlock Text="失败原因" Classes="label" />
+              <Border Background="{DynamicResource CardBrush}"
+                      BorderBrush="{DynamicResource DangerBrush}"
+                      BorderThickness="1" CornerRadius="12" Padding="12,10">
+                <SelectableTextBlock Text="{Binding SelectedTask.ErrorMessage}"
+                                     FontSize="11.5" LineHeight="18" TextWrapping="Wrap"
+                                     Foreground="{DynamicResource DangerBrush}" />
+              </Border>
+            </StackPanel>
+
+            <!-- 取消原因 -->
+            <StackPanel Spacing="6" IsVisible="{Binding SelectedTask.HasCancelReason}">
+              <TextBlock Text="取消原因" Classes="label" />
+              <Border Classes="card" Padding="12,10">
+                <SelectableTextBlock Text="{Binding SelectedTask.CancelReason}"
+                                     FontSize="11.5" LineHeight="18" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+
+            <!-- 子任务 -->
+            <StackPanel Spacing="6" IsVisible="{Binding SelectedDetail.HasChildren}">
+              <TextBlock Text="{Binding SelectedDetail.ChildrenLabel}" Classes="label" />
+              <ItemsControl ItemsSource="{Binding SelectedDetail.Children}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="board:BoardTaskItem">
+                    <Border Classes="tool-row" Margin="0,0,0,6" Padding="10,7">
+                      <StackPanel Spacing="3">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold"
+                                     TextTrimming="CharacterEllipsis" MaxLines="1" />
+                          <Border Grid.Column="1" Classes="badge muted">
+                            <TextBlock Text="{Binding StatusLabel}" />
+                          </Border>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding AssignedToLabel}" Classes="caption" />
+                          <TextBlock Text="{Binding PriorityLabel}" Classes="caption" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -8,6 +8,7 @@ using Shoyee.Contracts.Domain;
 using Shoyee.Contracts.Dtos;
 using Shoyee.Contracts.Rpc;
 using Shoyee.Storage.Abstractions;
+using Shoyee.Tools.Approval;
 
 namespace Shoyee.Agent.Approval;
 
@@ -32,10 +33,14 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
     private readonly ILogger<ApprovalBroker> _logger;
     private readonly TimeSpan _timeout;
     private readonly TimeProvider _clock;
+    private readonly Shoyee.Contracts.Options.WorkspaceConfig? _autoApproveConfig;
+    private readonly string? _notesRoot;
     private readonly object _gate = new();
 
     private readonly Dictionary<string, PendingBatch> _batches = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _approvalToBatch = new(StringComparer.Ordinal);
+    /// <summary>免审批模式会话（<c>/autoapprove</c>）；只在内存，daemon 重启或 <c>/new</c> 换会话后自动失效。</summary>
+    private readonly HashSet<string> _autoApproveSessions = new(StringComparer.Ordinal);
 
     private bool _disposed;
 
@@ -45,12 +50,16 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
     /// <param name="timeout">超时时长；null = <see cref="DefaultTimeout"/>。</param>
     /// <param name="clock">时间源（测试可注入）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="autoApproveConfig">工作区配置（可空 = 不做兜底自动放行）。</param>
+    /// <param name="notesRoot">本地笔记库根（可空）。</param>
     public ApprovalBroker(
         ITurnEventSink events,
         IApprovalRepository? repository = null,
         TimeSpan? timeout = null,
         TimeProvider? clock = null,
-        ILogger<ApprovalBroker>? logger = null)
+        ILogger<ApprovalBroker>? logger = null,
+        Shoyee.Contracts.Options.WorkspaceConfig? autoApproveConfig = null,
+        string? notesRoot = null)
     {
         ArgumentNullException.ThrowIfNull(events);
         _events = events;
@@ -58,6 +67,8 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
         _timeout = timeout ?? DefaultTimeout;
         _clock = clock ?? TimeProvider.System;
         _logger = logger ?? NullLogger<ApprovalBroker>.Instance;
+        _autoApproveConfig = autoApproveConfig;
+        _notesRoot = notesRoot;
     }
 
     /// <summary>当前待审批批次数（测试/状态用）。</summary>
@@ -104,6 +115,7 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
     /// <param name="sessionId">会话 id（RP 用 Lane id）。</param>
     /// <param name="turnId">轮次 id。</param>
     /// <param name="laneId">Lane id（可见性过滤用）。</param>
+    /// <param name="replyTarget">本轮回投到 IM 的地址；桌面发起的轮次为 null。</param>
     /// <param name="requests">框架浮出的待审批调用。</param>
     /// <param name="cancellationToken">取消令牌（轮次被打断时触发）。</param>
     /// <returns>与 <paramref name="requests"/> 一一配对的审批响应内容，交回 agent 续跑。</returns>
@@ -111,6 +123,7 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
         string sessionId,
         string turnId,
         string? laneId,
+        string? replyTarget,
         IReadOnlyList<ToolApprovalRequestContent> requests,
         CancellationToken cancellationToken = default)
     {
@@ -123,10 +136,60 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
             return [];
         }
 
+        if (IsAutoApprove(sessionId))
+        {
+            _logger.LogInformation("免审批模式自动放行：{Count} 项（{SessionId}）", requests.Count, sessionId);
+            return requests
+                .Select(static request => (AIContent)request.CreateResponse(true, "免审批模式已开启"))
+                .ToList();
+        }
+
+        // 兜底自动放行：框架侧规则没生效（或漏判）时，这里按同一套策略再判一次。
+        var autoResolved = new Dictionary<string, AIContent>(StringComparer.Ordinal);
+        var pendingRequests = new List<ToolApprovalRequestContent>(requests.Count);
+        foreach (var request in requests)
+        {
+            if (_autoApproveConfig is null || request.ToolCall is not FunctionCallContent call)
+            {
+                pendingRequests.Add(request);
+                continue;
+            }
+
+            if (ToolApprovalRules.IsFileAccessApproved(
+                    _autoApproveConfig,
+                    _notesRoot,
+                    call,
+                    message => _logger.LogWarning("{Message}", message))
+                || ToolApprovalRules.IsSafeShell(call))
+            {
+                _logger.LogInformation("审批兜底自动放行：{Tool}", call.Name);
+                autoResolved[request.RequestId] = request.CreateResponse(true, "Auto-approved by Shoyee rule");
+                continue;
+            }
+
+            // 文件工具没给 path 的调用注定失败（并行调用串参时会出现），直接拒绝让模型重发，
+            // 不要拿这种坏参数去打扰用户。
+            if (call.Name.StartsWith("file_access_", StringComparison.Ordinal)
+                && string.IsNullOrWhiteSpace(ToolApprovalRules.GetArgument(call.Arguments, ["path"])))
+            {
+                _logger.LogWarning("审批兜底自动拒绝：{Tool} 缺少 path 参数", call.Name);
+                autoResolved[request.RequestId] =
+                    request.CreateResponse(false, "工具参数缺少 path，已自动拒绝，请带 path 重新调用");
+                continue;
+            }
+
+            pendingRequests.Add(request);
+        }
+
+        if (pendingRequests.Count == 0)
+        {
+            return requests.Select(request => autoResolved[request.RequestId]).ToList();
+        }
+
         var now = _clock.GetUtcNow();
         var expiresAt = _timeout == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : now + _timeout;
-        var dtos = requests.Select(_ => NewRequestDto(sessionId, turnId, laneId, _, now, expiresAt)).ToList();
-        var batch = new PendingBatch(sessionId, turnId, laneId, requests, dtos);
+        var dtos = pendingRequests.Select(_ => NewRequestDto(sessionId, turnId, laneId, replyTarget, _, now, expiresAt)).ToList();
+        var batch = new PendingBatch(sessionId, turnId, laneId, pendingRequests, dtos);
         var key = "apv_batch_" + Guid.NewGuid().ToString("N");
 
         lock (_gate)
@@ -155,7 +218,8 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
 
         try
         {
-            return await batch.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var decided = await batch.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return MergeResponses(requests, autoResolved, decided);
         }
         catch (OperationCanceledException)
         {
@@ -235,6 +299,36 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
     }
 
     /// <inheritdoc />
+    public bool IsAutoApprove(string sessionOrLaneId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionOrLaneId);
+        lock (_gate)
+        {
+            return _autoApproveSessions.Contains(sessionOrLaneId);
+        }
+    }
+
+    /// <inheritdoc />
+    public bool SetAutoApprove(string sessionOrLaneId, bool enabled)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionOrLaneId);
+        lock (_gate)
+        {
+            if (enabled)
+            {
+                _autoApproveSessions.Add(sessionOrLaneId);
+            }
+            else
+            {
+                _autoApproveSessions.Remove(sessionOrLaneId);
+            }
+        }
+
+        _logger.LogInformation("免审批模式{State}：{SessionId}", enabled ? "开启" : "关闭", sessionOrLaneId);
+        return enabled;
+    }
+
+    /// <inheritdoc />
     public void Dispose()
     {
         List<PendingBatch> batches;
@@ -295,7 +389,8 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
                 .ConfigureAwait(false);
             await PublishAsync(
                     RpcEvents.ApprovalResolved,
-                    new ApprovalResolvedDto(dto.ApprovalId, decision, at, dto.SessionId, dto.LaneId),
+                    new ApprovalResolvedDto(
+                        dto.ApprovalId, decision, at, dto.SessionId, dto.LaneId, dto.ReplyTarget),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -324,6 +419,29 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
         }
     }
 
+    /// <summary>把兜底自动放行与人工/超时决定按原始请求顺序拼回去。</summary>
+    private static IReadOnlyList<AIContent> MergeResponses(
+        IReadOnlyList<ToolApprovalRequestContent> requests,
+        IReadOnlyDictionary<string, AIContent> autoResolved,
+        IReadOnlyList<AIContent> decided)
+    {
+        if (autoResolved.Count == 0)
+        {
+            return decided;
+        }
+
+        var pendingIndex = 0;
+        var merged = new List<AIContent>(requests.Count);
+        foreach (var request in requests)
+        {
+            merged.Add(autoResolved.TryGetValue(request.RequestId, out var response)
+                ? response
+                : decided[pendingIndex++]);
+        }
+
+        return merged;
+    }
+
     private static IReadOnlyList<AIContent> BuildResponses(
         IReadOnlyList<ToolApprovalRequestContent> requests,
         ApprovalDecision decision,
@@ -339,6 +457,7 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
         string sessionId,
         string turnId,
         string? laneId,
+        string? replyTarget,
         ToolApprovalRequestContent request,
         DateTimeOffset now,
         DateTimeOffset expiresAt)
@@ -353,7 +472,8 @@ public sealed class ApprovalBroker : IApprovalConsole, IDisposable
             arguments,
             now,
             expiresAt,
-            laneId);
+            laneId,
+            replyTarget);
     }
 
     private static ApprovalRecord ToRecord(ApprovalRequestDto dto)

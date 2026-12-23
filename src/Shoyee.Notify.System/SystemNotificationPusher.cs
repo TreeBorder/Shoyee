@@ -85,7 +85,7 @@ public sealed class SystemNotificationPusher : INotificationPusher
         }
 
         // 最终形态：daemon 就在 筱.app/Contents/MacOS/ 里，通知入口是同级 shoyee；
-        // 开发形态：daemon 在 bin/.../net10.0/，通知入口在同目录的 筱.app 里。
+        // 开发形态：daemon 在 bin/.../net11.0/，通知入口在同目录的 筱.app 里。
         var sibling = Path.Combine(baseDirectory, "shoyee");
         return File.Exists(sibling)
             ? sibling

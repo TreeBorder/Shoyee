@@ -84,6 +84,18 @@ public static class RpcMethods
     /// <summary>重连 MCP 服务（新工具面要重启 daemon 才对运行中的 agent 生效）。</summary>
     public const string McpReload = "mcp.reload";
 
+    /// <summary>任务看板快照（需要工作区配置 <c>board</c>）。</summary>
+    public const string BoardGet = "board.get";
+
+    /// <summary>看板任务详情（含直接子任务）。</summary>
+    public const string BoardTask = "board.task";
+
+    /// <summary>看板员工/项目元数据（中文名映射与过滤下拉）。</summary>
+    public const string BoardMeta = "board.meta";
+
+    /// <summary>平铺任务列表（时间筛选 + 分页）。</summary>
+    public const string BoardTasks = "board.tasks";
+
     /// <summary>改一个通用状态（心情/精力等），并推送 <c>state.updated</c>。</summary>
     public const string StateSet = "state.set";
 

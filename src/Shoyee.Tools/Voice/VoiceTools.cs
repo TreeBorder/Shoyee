@@ -61,8 +61,8 @@ public static class VoiceTools
     {
         var tool = AIFunctionFactory.Create(
             async (
-                [Description("要合成的文本（必填）。可以在开头加风格标签如「(温柔)」，中间插音频标签如「[轻笑]」，语法见 voice_help。")] string text,
-                [Description("自然语言风格指令（可选），如「温柔一点，语速稍慢」「压着嗓子，像在密谋」。")] string? style = null,
+                [Description("要合成的文本（必填）。具体可用的标签/写法因供应商而异，先看 voice_help。")] string text,
+                [Description("自然语言风格指令（可选；不是所有供应商都支持，不支持的会被忽略）。")] string? style = null,
                 [Description("音色 id（可选）；不传用配置里的默认音色，可选值见 voice_help。")] string? voice = null,
                 CancellationToken cancellationToken = default) =>
             {
@@ -108,7 +108,7 @@ public static class VoiceTools
             {
                 Name = SpeakToolName,
                 Description = "把一段文字合成为语音文件，返回本地绝对路径。适合角色扮演时发语音；工作模式需要朗读时也能用。"
-                              + "文本可用风格标签与音频标签控制语气，具体写法先看 voice_help。",
+                              + "各供应商支持的音色与标签不同，具体写法先看 voice_help。",
             });
 
         return ToolDescriptor.Create(tool, ToolScope.All, writes: true, requiresApproval: false);

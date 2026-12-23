@@ -30,6 +30,7 @@ public static class ServiceExtensions
 
         // 必须绕过 LLM 的确定性入口
         services.AddSingleton<ICommandHandler, ApproveCommand>();
+        services.AddSingleton<ICommandHandler, AutoApproveCommand>();
         services.AddSingleton<ICommandHandler, RejectCommand>();
         services.AddSingleton<ICommandHandler, StopCommand>();
         services.AddSingleton<ICommandHandler, HelpCommand>();

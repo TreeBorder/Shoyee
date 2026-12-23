@@ -174,14 +174,19 @@ public sealed class AppearanceServiceTests
                 "vision");
             service.Save(new AppearanceSettings(
                 ShowToolCalls: false,
-                ShowReasoning: true,
+                ShowReasoning: false,
+                RoleplayShowToolCalls: true,
+                RoleplayShowReasoning: true,
                 SendOnEnter: true,
                 Models: catalog,
-                WideBubbles: true));
+                WideBubbles: true,
+                SettingsVersion: AppearanceService.CurrentSettingsVersion));
 
             var loaded = service.Load();
             Assert.False(loaded.ShowToolCalls);
-            Assert.True(loaded.ShowReasoning);
+            Assert.False(loaded.ShowReasoning);
+            Assert.True(loaded.RoleplayShowToolCalls);
+            Assert.True(loaded.RoleplayShowReasoning);
             Assert.True(loaded.SendOnEnter);
             Assert.True(loaded.WideBubbles);
             Assert.NotNull(loaded.Models);

@@ -272,6 +272,42 @@ internal static partial class ConversationText
             : text[..MaxReasoningChars] + "\n\n…（思考过长，后面的内容未展示）";
     }
 
+    /// <summary>工具调用参数在桌面内存里保留的最大字符数（完整参数仍在库里）。</summary>
+    public const int MaxToolDetailChars = 6_000;
+
+    /// <summary>工具返回结果在桌面内存里保留的最大字符数（完整结果仍在库里）。</summary>
+    public const int MaxToolResultChars = 12_000;
+
+    /// <summary>截断过长的工具参数，避免一条大参数撑大 400 条消息窗口。</summary>
+    /// <param name="text">参数原文。</param>
+    /// <returns>可展示的参数文本；被截断时末尾带一句说明。</returns>
+    public static string ClampToolDetail(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return "";
+        }
+
+        return text.Length <= MaxToolDetailChars
+            ? text
+            : text[..MaxToolDetailChars] + "\n\n…（调用参数过长，后面的内容未展示）";
+    }
+
+    /// <summary>截断过长的工具返回结果，避免大输出长期占着桌面内存。</summary>
+    /// <param name="text">结果原文。</param>
+    /// <returns>可展示的结果文本；被截断时末尾带一句说明。</returns>
+    public static string ClampToolResult(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return "";
+        }
+
+        return text.Length <= MaxToolResultChars
+            ? text
+            : text[..MaxToolResultChars] + "\n\n…（返回结果过长，后面的内容未展示）";
+    }
+
     private static AttachmentKind KindOf(string fileName)
     {
         var extension = Path.GetExtension(fileName).ToLowerInvariant();

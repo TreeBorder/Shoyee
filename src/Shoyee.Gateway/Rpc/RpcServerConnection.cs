@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shoyee.Client.Transport;
+using Shoyee.Contracts.Domain;
 using Shoyee.Contracts.Rpc;
 using Shoyee.Gateway.Subscriptions;
 
@@ -167,7 +168,17 @@ internal sealed class RpcServerConnection : IAsyncDisposable
             // 先登记再回包：客户端拿到 hello 结果时一定能收到后续事件
             if (!wasHelloCompleted && State.HelloCompleted)
             {
-                _logger.LogInformation("客户端已连接：{Connection}", State.DisplayName);
+                // 菜单栏每 20s 跑一次 `shoyee-ctl status`，一条命令一条连接；这行用 Info 会每 20s 刷一条，
+                // 把真正的消息/工具日志埋掉。只在 Debug 记，其它客户端（桌面）照旧。
+                if (State.Role == ClientRole.Ctl)
+                {
+                    _logger.LogDebug("客户端已连接：{Connection}", State.DisplayName);
+                }
+                else
+                {
+                    _logger.LogInformation("客户端已连接：{Connection}", State.DisplayName);
+                }
+
                 _hub.Attach(this);
             }
 

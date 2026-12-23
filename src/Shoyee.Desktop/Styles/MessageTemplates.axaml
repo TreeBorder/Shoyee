@@ -5,177 +5,186 @@
                     xmlns:theming="using:Shoyee.Desktop.Theming">
 
   <!-- 工作模式与 RP 气泡模式共用的消息模板：
-       用户靠右、助手靠左、工具行靠左缩进，不再居中。 -->
-  <DataTemplate x:Key="ChatMessageTemplate" x:DataType="items:ChatMessageItem">
-    <Grid Margin="0,0,0,12" controls:EntranceAnimation.Enabled="True">
+       用户靠右、助手靠左、工具行靠左缩进，不再居中。
 
-      <!-- 系统行：靠左，小字 -->
-      <StackPanel IsVisible="{Binding IsSystem}" Orientation="Horizontal" Spacing="7"
-                  Margin="42,1,0,7">
+       每种 ChatEntryKind 单独一份 DataTemplate，由 ChatMessageTemplate 选择器按 Kind 选用；
+       不要把这些分支塞回一个模板里用 IsVisible 切换——隐藏分支仍会实例化全部控件。 -->
+
+  <!-- ============ 系统提示行 ============ -->
+  <DataTemplate x:Key="ChatSystemTemplate" x:DataType="items:ChatMessageItem">
+    <Grid Margin="0,0,0,12" controls:EntranceAnimation.Enabled="True">
+      <StackPanel Orientation="Horizontal" Spacing="7" Margin="42,1,0,7">
         <Ellipse Width="4" Height="4" Fill="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
         <TextBlock Text="{Binding Text}" Classes="caption" />
       </StackPanel>
+    </Grid>
+  </DataTemplate>
 
-      <!-- 用户气泡：头像是右侧，名字/时间在气泡上方；操作条悬浮在气泡右上角 -->
-      <Grid IsVisible="{Binding IsUser}" ColumnDefinitions="*,42">
-        <StackPanel Grid.Column="0"
-                    Classes="msg-hover"
-                    Background="Transparent"
-                    HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
-                    Spacing="5">
-          <StackPanel Classes="msg-meta" Orientation="Horizontal" Spacing="8"
-                      HorizontalAlignment="Right">
-            <TextBlock Text="你" FontSize="12" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Time}" Classes="caption" />
-          </StackPanel>
-
-          <Grid HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
-                MaxWidth="{Binding BubbleMaxWidth}"
-                Margin="{Binding UserBubbleMargin}">
-            <Border Background="{DynamicResource AccentSoftBrush}"
-                    BorderBrush="{DynamicResource AccentBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="16,6,16,16"
-                    Padding="14,10">
-              <controls:MarkdownBlock Markdown="{Binding Text}"
-                                      FontSize="13.5" LineHeight="21" />
-            </Border>
-
-            <Border Classes="msg-actions" Classes.status="{Binding HasCopyStatus}"
-                    IsVisible="{Binding HasMessageActions}"
-                    HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Margin="6"
-                    Padding="1"
-                    CornerRadius="8"
-                    Background="{DynamicResource CardBrush}"
-                    BorderBrush="{DynamicResource BorderSoftBrush}"
-                    BorderThickness="1">
-              <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding CopyStatus}" Classes="caption"
-                           IsVisible="{Binding HasCopyStatus}"
-                           Margin="5,0,3,0" VerticalAlignment="Center" />
-                <Button Classes="msg-action" IsVisible="{Binding CanCopy}"
-                        Command="{Binding CopyTextCommand}"
-                        ToolTip.Tip="复制文本">
-                  <PathIcon Data="{x:Static theming:IconGeometries.Copy}" />
-                </Button>
-                <Button Classes="msg-action" IsVisible="{Binding CanCopy}"
-                        Command="{Binding CopyMarkdownCommand}"
-                        ToolTip.Tip="复制 Markdown 原文">
-                  <PathIcon Data="{x:Static theming:IconGeometries.Code}" />
-                </Button>
-              </StackPanel>
-            </Border>
-          </Grid>
+  <!-- ============ 用户气泡 ============ -->
+  <DataTemplate x:Key="ChatUserTemplate" x:DataType="items:ChatMessageItem">
+    <Grid Margin="0,0,0,12" controls:EntranceAnimation.Enabled="True"
+          ColumnDefinitions="*,42">
+      <StackPanel Grid.Column="0"
+                  Classes="msg-hover"
+                  Background="Transparent"
+                  HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
+                  Spacing="5">
+        <StackPanel Classes="msg-meta" Orientation="Horizontal" Spacing="8"
+                    HorizontalAlignment="Right">
+          <TextBlock Text="你" FontSize="12" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding Time}" Classes="caption" />
         </StackPanel>
 
-        <Ellipse Grid.Column="1" Width="30" Height="30" Margin="10,0,2,0" VerticalAlignment="Top">
-          <Ellipse.Fill>
-            <ImageBrush Source="{DynamicResource UserAvatar}" Stretch="UniformToFill" />
-          </Ellipse.Fill>
-        </Ellipse>
-      </Grid>
+        <Grid HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
+              MaxWidth="{Binding BubbleMaxWidth}"
+              Margin="{Binding UserBubbleMargin}">
+          <Border Background="{DynamicResource AccentSoftBrush}"
+                  BorderBrush="{DynamicResource AccentBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="16,6,16,16"
+                  Padding="14,10">
+            <controls:MarkdownBlock Markdown="{Binding Text}"
+                                    FontSize="13.5" LineHeight="21" />
+          </Border>
 
-      <!-- 助手气泡 -->
-      <Grid IsVisible="{Binding IsAssistant}" ColumnDefinitions="32,*">
-        <Ellipse Width="30" Height="30" VerticalAlignment="Top">
-          <Ellipse.Fill>
-            <ImageBrush Source="{DynamicResource AgentAvatar}" Stretch="UniformToFill" AlignmentY="Top" />
-          </Ellipse.Fill>
-        </Ellipse>
+          <Border Classes="msg-actions" Classes.status="{Binding HasCopyStatus}"
+                  IsVisible="{Binding HasMessageActions}"
+                  HorizontalAlignment="Right" VerticalAlignment="Top"
+                  Margin="6"
+                  Padding="1"
+                  CornerRadius="8"
+                  Background="{DynamicResource CardBrush}"
+                  BorderBrush="{DynamicResource BorderSoftBrush}"
+                  BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+              <TextBlock Text="{Binding CopyStatus}" Classes="caption"
+                         IsVisible="{Binding HasCopyStatus}"
+                         Margin="5,0,3,0" VerticalAlignment="Center" />
+              <Button Classes="msg-action" IsVisible="{Binding CanCopy}"
+                      Command="{Binding CopyTextCommand}"
+                      ToolTip.Tip="复制文本">
+                <PathIcon Data="{x:Static theming:IconGeometries.Copy}" />
+              </Button>
+              <Button Classes="msg-action" IsVisible="{Binding CanCopy}"
+                      Command="{Binding CopyMarkdownCommand}"
+                      ToolTip.Tip="复制 Markdown 原文">
+                <PathIcon Data="{x:Static theming:IconGeometries.Code}" />
+              </Button>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </StackPanel>
 
-        <StackPanel Grid.Column="1" Classes="msg-hover" Background="Transparent"
-                    Margin="10,0,0,0" Spacing="5">
-          <StackPanel Classes="msg-meta" Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="{DynamicResource AgentDisplayName}" FontSize="12" FontWeight="SemiBold" />
-            <Border Classes="badge muted" IsVisible="{Binding ShowLaneBadge}" Padding="7,1">
-              <TextBlock Text="{Binding LaneName}" />
-            </Border>
-            <TextBlock Text="{Binding Time}" Classes="caption" />
-          </StackPanel>
+      <Ellipse Grid.Column="1" Width="30" Height="30" Margin="10,0,2,0" VerticalAlignment="Top">
+        <Ellipse.Fill>
+          <ImageBrush Source="{DynamicResource UserAvatar}" Stretch="UniformToFill" />
+        </Ellipse.Fill>
+      </Ellipse>
+    </Grid>
+  </DataTemplate>
 
-          <!-- 正文气泡 -->
-          <Grid IsVisible="{Binding HasText}"
-                HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
-                MaxWidth="{Binding BubbleMaxWidth}"
-                Margin="{Binding AssistantBubbleMargin}">
-            <Border Background="{DynamicResource CardBrush}"
-                    BorderBrush="{DynamicResource BorderSoftBrush}"
-                    BorderThickness="1"
-                    CornerRadius="6,16,16,16"
-                    Padding="14,10">
-              <StackPanel Spacing="8">
-                <controls:MarkdownBlock Markdown="{Binding Text}"
-                                        IsStreaming="{Binding IsStreaming}"
-                                        FontSize="13.5" LineHeight="22" />
+  <!-- ============ 助手气泡 ============ -->
+  <DataTemplate x:Key="ChatAssistantTemplate" x:DataType="items:ChatMessageItem">
+    <Grid Margin="0,0,0,12" controls:EntranceAnimation.Enabled="True"
+          ColumnDefinitions="32,*">
+      <Ellipse Width="30" Height="30" VerticalAlignment="Top">
+        <Ellipse.Fill>
+          <ImageBrush Source="{DynamicResource AgentAvatar}" Stretch="UniformToFill" AlignmentY="Top" />
+        </Ellipse.Fill>
+      </Ellipse>
 
-                <TextBlock Text="{Binding SpeakError}"
-                           IsVisible="{Binding HasSpeakError}"
-                           Classes="caption"
-                           Foreground="{DynamicResource DangerBrush}"
-                           TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
+      <StackPanel Grid.Column="1" Classes="msg-hover" Background="Transparent"
+                  Margin="10,0,0,0" Spacing="5">
+        <StackPanel Classes="msg-meta" Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="{DynamicResource AgentDisplayName}" FontSize="12" FontWeight="SemiBold" />
+          <Border Classes="badge muted" IsVisible="{Binding ShowLaneBadge}" Padding="7,1">
+            <TextBlock Text="{Binding LaneName}" />
+          </Border>
+          <TextBlock Text="{Binding Time}" Classes="caption" />
+        </StackPanel>
 
-            <Border Classes="msg-actions" Classes.status="{Binding HasCopyStatus}"
-                    IsVisible="{Binding HasMessageActions}"
-                    HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Margin="6"
-                    Padding="1"
-                    CornerRadius="8"
-                    Background="{DynamicResource CardBrush}"
-                    BorderBrush="{DynamicResource BorderSoftBrush}"
-                    BorderThickness="1">
-              <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding CopyStatus}" Classes="caption"
-                           IsVisible="{Binding HasCopyStatus}"
-                           Margin="5,0,3,0" VerticalAlignment="Center" />
-                <Button Classes="msg-action" IsVisible="{Binding CanSpeak}"
-                        Command="{Binding SpeakCommand}"
-                        ToolTip.Tip="朗读这条（合成语音后本地播放）">
-                  <Panel>
-                    <PathIcon Data="{x:Static theming:IconGeometries.Play}"
-                              IsVisible="{Binding !IsSpeaking}" />
-                    <PathIcon Data="{x:Static theming:IconGeometries.Stop}"
-                              IsVisible="{Binding IsSpeaking}" />
-                  </Panel>
-                </Button>
-                <Button Classes="msg-action" IsVisible="{Binding CanCopy}"
-                        Command="{Binding CopyTextCommand}"
-                        ToolTip.Tip="复制文本">
-                  <PathIcon Data="{x:Static theming:IconGeometries.Copy}" />
-                </Button>
-                <Button Classes="msg-action" IsVisible="{Binding CanCopy}"
-                        Command="{Binding CopyMarkdownCommand}"
-                        ToolTip.Tip="复制 Markdown 原文">
-                  <PathIcon Data="{x:Static theming:IconGeometries.Code}" />
-                </Button>
-              </StackPanel>
-            </Border>
-          </Grid>
+        <!-- 正文气泡 -->
+        <Grid IsVisible="{Binding HasText}"
+              HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
+              MaxWidth="{Binding BubbleMaxWidth}"
+              Margin="{Binding AssistantBubbleMargin}">
+          <Border Background="{DynamicResource CardBrush}"
+                  BorderBrush="{DynamicResource BorderSoftBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6,16,16,16"
+                  Padding="14,10">
+            <StackPanel Spacing="8">
+              <controls:MarkdownBlock Markdown="{Binding Text}"
+                                      IsStreaming="{Binding IsStreaming}"
+                                      FontSize="13.5" LineHeight="22" />
 
-          <!-- 附件气泡：与正文分开，自己一块；多附件在泡内纵向排列 -->
-          <Grid IsVisible="{Binding HasAttachments}"
-                HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
-                MaxWidth="{Binding BubbleMaxWidth}"
-                Margin="{Binding AssistantBubbleMargin}">
-            <Border Background="{DynamicResource CardBrush}"
-                    BorderBrush="{DynamicResource BorderSoftBrush}"
-                    BorderThickness="1"
-                    CornerRadius="6,16,16,16"
-                    Padding="10">
-              <ItemsControl ItemsSource="{Binding Attachments}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Spacing="6" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="items:AttachmentItem">
-                    <StackPanel Spacing="6" HorizontalAlignment="Left">
-                      <!-- 图片附件：真实缩略图，点击 Quick Look -->
+              <TextBlock Text="{Binding SpeakError}"
+                         IsVisible="{Binding HasSpeakError}"
+                         Classes="caption"
+                         Foreground="{DynamicResource DangerBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="msg-actions" Classes.status="{Binding HasCopyStatus}"
+                  IsVisible="{Binding HasMessageActions}"
+                  HorizontalAlignment="Right" VerticalAlignment="Top"
+                  Margin="6"
+                  Padding="1"
+                  CornerRadius="8"
+                  Background="{DynamicResource CardBrush}"
+                  BorderBrush="{DynamicResource BorderSoftBrush}"
+                  BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+              <TextBlock Text="{Binding CopyStatus}" Classes="caption"
+                         IsVisible="{Binding HasCopyStatus}"
+                         Margin="5,0,3,0" VerticalAlignment="Center" />
+              <Button Classes="msg-action" IsVisible="{Binding CanSpeak}"
+                      Command="{Binding SpeakCommand}"
+                      ToolTip.Tip="朗读这条（合成语音后本地播放）">
+                <Panel>
+                  <PathIcon Data="{x:Static theming:IconGeometries.Play}"
+                            IsVisible="{Binding !IsSpeaking}" />
+                  <PathIcon Data="{x:Static theming:IconGeometries.Stop}"
+                            IsVisible="{Binding IsSpeaking}" />
+                </Panel>
+              </Button>
+              <Button Classes="msg-action" IsVisible="{Binding CanCopy}"
+                      Command="{Binding CopyTextCommand}"
+                      ToolTip.Tip="复制文本">
+                <PathIcon Data="{x:Static theming:IconGeometries.Copy}" />
+              </Button>
+              <Button Classes="msg-action" IsVisible="{Binding CanCopy}"
+                      Command="{Binding CopyMarkdownCommand}"
+                      ToolTip.Tip="复制 Markdown 原文">
+                <PathIcon Data="{x:Static theming:IconGeometries.Code}" />
+              </Button>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- 附件气泡：与正文分开，自己一块；多附件在泡内纵向排列 -->
+        <Grid IsVisible="{Binding HasAttachments}"
+              HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
+              MaxWidth="{Binding BubbleMaxWidth}"
+              Margin="{Binding AssistantBubbleMargin}">
+          <Border Background="{DynamicResource CardBrush}"
+                  BorderBrush="{DynamicResource BorderSoftBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6,16,16,16"
+                  Padding="10">
+            <ItemsControl ItemsSource="{Binding Attachments}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="6" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="items:AttachmentItem">
+                  <StackPanel Spacing="6" HorizontalAlignment="Left" Classes="msg-hover">
+                    <!-- 图片附件：真实缩略图，点击 Quick Look；悬停后右上角出现定位 / 分享 -->
+                    <Panel IsVisible="{Binding IsImage}" HorizontalAlignment="Left">
                       <Button Classes="msg-toggle"
-                              IsVisible="{Binding IsImage}"
                               Command="{Binding PreviewCommand}"
                               ToolTip.Tip="Quick Look 预览"
                               HorizontalAlignment="Left">
@@ -190,7 +199,6 @@
                             </LinearGradientBrush>
                           </Border.Background>
                           <Panel>
-                            <!-- 按原图比例完整展示，和 RP 图片气泡一致，不再裁切 -->
                             <Image Source="{Binding Image}"
                                    IsVisible="{Binding HasImage}"
                                    MaxWidth="{Binding ImageMaxWidth}"
@@ -200,9 +208,11 @@
                             <Grid IsVisible="{Binding !HasImage}"
                                   Width="260" Height="132">
                               <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          Spacing="6">
-                                <TextBlock Text="◨" FontSize="26" Classes="accent"
-                                           HorizontalAlignment="Center" />
+                                          Spacing="8">
+                                <PathIcon Data="{x:Static theming:IconGeometries.Image}"
+                                          Width="34" Height="34"
+                                          Classes="accent"
+                                          HorizontalAlignment="Center" />
                                 <TextBlock Text="正在加载…" Classes="caption"
                                            IsVisible="{Binding IsImageLoading}" />
                                 <TextBlock Text="图片加载失败" Classes="caption"
@@ -210,202 +220,255 @@
                                            IsVisible="{Binding ImageFailed}" />
                               </StackPanel>
                             </Grid>
-
-                            <Border HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Margin="6" Padding="5,2" CornerRadius="8"
-                                    Background="{DynamicResource ScrimBrush}">
-                              <TextBlock Text="⤢" FontSize="11"
-                                         Foreground="{DynamicResource TextDimBrush}" />
-                            </Border>
                           </Panel>
                         </Border>
                       </Button>
 
-                      <!-- 音频 / 视频 / 普通文件：播放、预览、打开 -->
-                      <Border IsVisible="{Binding !IsImage}"
-                              Width="280"
-                              Padding="8"
-                              CornerRadius="10"
-                              Background="{DynamicResource CardHoverBrush}"
-                              BorderBrush="{DynamicResource BorderSoftBrush}"
-                              BorderThickness="1">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
-                          <Button Classes="icon" Width="28" Height="28"
-                                  IsVisible="{Binding IsAudio}"
-                                  Command="{Binding PlayCommand}"
-                                  ToolTip.Tip="播放 / 停止">
-                            <TextBlock Text="{Binding PlayGlyph}" FontSize="10" Classes="dim" />
+                      <Border Classes="msg-actions"
+                              HorizontalAlignment="Right" VerticalAlignment="Top"
+                              Margin="8" Padding="2" CornerRadius="8"
+                              Background="{DynamicResource ScrimBrush}">
+                        <StackPanel Orientation="Horizontal" Spacing="1">
+                          <Button Classes="msg-action"
+                                  IsVisible="{Binding CanReveal}"
+                                  Command="{Binding RevealCommand}"
+                                  ToolTip.Tip="在 Finder 中显示">
+                            <PathIcon Data="{x:Static theming:IconGeometries.RevealInFinder}" />
                           </Button>
-                          <Border Grid.Column="0" Width="28" Height="28" CornerRadius="8"
-                                  Background="{DynamicResource CardHoverBrush}"
-                                  IsVisible="{Binding !IsAudio}">
-                            <TextBlock Text="{Binding Glyph}" Classes="dim" FontSize="13"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                          </Border>
-
-                          <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding FileName}" FontSize="11.5"
-                                       TextTrimming="CharacterEllipsis" MaxLines="1" />
-                            <TextBlock Text="{Binding Meta}" Classes="caption" />
-                          </StackPanel>
-
-                          <Button Grid.Column="2" Classes="icon" Width="28" Height="28"
-                                  IsVisible="{Binding CanPreview}"
-                                  Command="{Binding PreviewCommand}"
-                                  ToolTip.Tip="Quick Look 预览">
-                            <TextBlock Text="⤢" FontSize="11" Classes="dim" />
+                          <Button Classes="msg-action"
+                                  IsVisible="{Binding CanShare}"
+                                  Command="{Binding ShareCommand}"
+                                  ToolTip.Tip="分享（含隔空投送）">
+                            <PathIcon Data="{x:Static theming:IconGeometries.Share}" />
                           </Button>
-                          <Button Grid.Column="3" Classes="icon" Width="28" Height="28"
-                                  IsVisible="{Binding Exists}"
-                                  Command="{Binding OpenCommand}"
-                                  ToolTip.Tip="用默认程序打开">
-                            <TextBlock Text="↗" FontSize="10" Classes="dim" />
-                          </Button>
-                        </Grid>
+                        </StackPanel>
                       </Border>
+                    </Panel>
 
-                      <TextBlock Text="{Binding ActionError}"
-                                 IsVisible="{Binding HasActionError}"
-                                 Classes="caption"
-                                 Foreground="{DynamicResource DangerBrush}"
-                                 TextWrapping="Wrap" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </Border>
-          </Grid>
+                    <!-- 音频 / 视频 / 普通文件：播放、预览、定位、分享、打开 -->
+                    <Border IsVisible="{Binding !IsImage}"
+                            Width="336"
+                            Padding="8"
+                            CornerRadius="10"
+                            Background="{DynamicResource CardHoverBrush}"
+                            BorderBrush="{DynamicResource BorderSoftBrush}"
+                            BorderThickness="1">
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="3">
+                        <Button Classes="icon" Width="30" Height="30"
+                                IsVisible="{Binding IsAudio}"
+                                Command="{Binding PlayCommand}"
+                                ToolTip.Tip="播放 / 停止">
+                          <PathIcon Data="{x:Static theming:IconGeometries.Play}" Width="13" Height="13" />
+                        </Button>
+                        <Border Grid.Column="0" Width="34" Height="34" CornerRadius="8"
+                                Background="{DynamicResource CardBrush}"
+                                IsVisible="{Binding !IsAudio}">
+                          <PathIcon Data="{Binding KindIcon}" Width="18" Height="18"
+                                    Foreground="{DynamicResource TextDimBrush}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+
+                        <StackPanel Grid.Column="1" Margin="7,0,2,0" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding FileName}" FontSize="12"
+                                     TextTrimming="CharacterEllipsis" MaxLines="1" />
+                          <TextBlock Text="{Binding Meta}" Classes="caption" />
+                        </StackPanel>
+
+                        <Button Grid.Column="2" Classes="icon" Width="30" Height="30"
+                                IsVisible="{Binding CanPreview}"
+                                Command="{Binding PreviewCommand}"
+                                ToolTip.Tip="预览（Quick Look）">
+                          <PathIcon Data="{x:Static theming:IconGeometries.Preview}" />
+                        </Button>
+                        <Button Grid.Column="3" Classes="icon" Width="30" Height="30"
+                                IsVisible="{Binding CanReveal}"
+                                Command="{Binding RevealCommand}"
+                                ToolTip.Tip="在 Finder 中显示">
+                          <PathIcon Data="{x:Static theming:IconGeometries.RevealInFinder}" />
+                        </Button>
+                        <Button Grid.Column="4" Classes="icon" Width="30" Height="30"
+                                IsVisible="{Binding CanShare}"
+                                Command="{Binding ShareCommand}"
+                                ToolTip.Tip="分享（含隔空投送）">
+                          <PathIcon Data="{x:Static theming:IconGeometries.Share}" />
+                        </Button>
+                        <Button Grid.Column="5" Classes="icon" Width="30" Height="30"
+                                IsVisible="{Binding Exists}"
+                                Command="{Binding OpenCommand}"
+                                ToolTip.Tip="用默认程序打开">
+                          <PathIcon Data="{x:Static theming:IconGeometries.OpenExternal}" />
+                        </Button>
+                      </Grid>
+                    </Border>
+
+                    <TextBlock Text="{Binding ActionError}"
+                               IsVisible="{Binding HasActionError}"
+                               Classes="caption"
+                               Foreground="{DynamicResource DangerBrush}"
+                               TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </Grid>
+      </StackPanel>
+    </Grid>
+  </DataTemplate>
+
+  <!-- ============ 本地文件气泡 ============ -->
+  <DataTemplate x:Key="ChatFileTemplate" x:DataType="items:ChatMessageItem">
+    <Grid Margin="0,0,0,12" controls:EntranceAnimation.Enabled="True"
+          ColumnDefinitions="32,*">
+      <Ellipse Width="30" Height="30" VerticalAlignment="Top">
+        <Ellipse.Fill>
+          <ImageBrush Source="{DynamicResource AgentAvatar}" Stretch="UniformToFill" AlignmentY="Top" />
+        </Ellipse.Fill>
+      </Ellipse>
+
+      <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="5">
+        <StackPanel Classes="msg-meta" Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="{DynamicResource AgentDisplayName}" FontSize="12" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding Time}" Classes="caption" />
         </StackPanel>
-      </Grid>
 
-      <!-- 本地文件气泡：正文里的本地文件链接独立成泡，点击打开或定位 -->
-      <Grid IsVisible="{Binding IsFileBubble}" ColumnDefinitions="32,*">
-        <Ellipse Width="30" Height="30" VerticalAlignment="Top">
-          <Ellipse.Fill>
-            <ImageBrush Source="{DynamicResource AgentAvatar}" Stretch="UniformToFill" AlignmentY="Top" />
-          </Ellipse.Fill>
-        </Ellipse>
-
-        <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="5">
-          <StackPanel Classes="msg-meta" Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="{DynamicResource AgentDisplayName}" FontSize="12" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Time}" Classes="caption" />
-          </StackPanel>
-
-          <Button Classes="msg-toggle"
-                  Command="{Binding OpenFileCommand}"
-                  IsEnabled="{Binding CanOpenFile}"
-                  HorizontalAlignment="Left">
-            <Border Background="{DynamicResource CardBrush}"
-                    BorderBrush="{DynamicResource BorderSoftBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Padding="10,8"
-                    Width="300">
+        <Border Background="{DynamicResource CardBrush}"
+                BorderBrush="{DynamicResource BorderSoftBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="8"
+                Width="336"
+                HorizontalAlignment="Left">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="3">
+            <Button Grid.Column="0" Grid.ColumnSpan="2" Classes="msg-toggle"
+                    Command="{Binding OpenFileCommand}"
+                    IsEnabled="{Binding CanOpenFile}"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch">
               <Grid ColumnDefinitions="Auto,*">
-                <Border Width="30" Height="30" CornerRadius="8"
+                <Border Width="34" Height="34" CornerRadius="8"
                         Background="{DynamicResource CardHoverBrush}">
-                  <TextBlock Text="{Binding FileGlyph}" Classes="dim" FontSize="13"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <PathIcon Data="{Binding FileIcon}" Width="18" Height="18"
+                            Foreground="{DynamicResource TextDimBrush}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding FileName}" FontSize="11.5"
+                <StackPanel Grid.Column="1" Margin="7,0,2,0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding FileName}" FontSize="12"
                              TextTrimming="CharacterEllipsis" />
                   <TextBlock Text="{Binding FileMeta}" Classes="caption" />
                   <TextBlock Text="{Binding FileActionTip}" Classes="caption" />
                 </StackPanel>
               </Grid>
-            </Border>
-          </Button>
-        </StackPanel>
-      </Grid>
+            </Button>
 
-      <!-- 图片气泡：Markdown 图片独立成泡，直接加载本地或远程图片 -->
-      <Grid IsVisible="{Binding IsImage}" ColumnDefinitions="32,*">
-        <Ellipse Width="30" Height="30" VerticalAlignment="Top">
-          <Ellipse.Fill>
-            <ImageBrush Source="{DynamicResource AgentAvatar}" Stretch="UniformToFill" AlignmentY="Top" />
-          </Ellipse.Fill>
-        </Ellipse>
+            <Button Grid.Column="2" Classes="icon" Width="30" Height="30"
+                    IsVisible="{Binding CanRevealFile}"
+                    Command="{Binding RevealFileCommand}"
+                    ToolTip.Tip="在 Finder 中显示">
+              <PathIcon Data="{x:Static theming:IconGeometries.RevealInFinder}" />
+            </Button>
+            <Button Grid.Column="3" Classes="icon" Width="30" Height="30"
+                    IsVisible="{Binding CanShareFile}"
+                    Command="{Binding ShareFileCommand}"
+                    ToolTip.Tip="分享（含隔空投送）">
+              <PathIcon Data="{x:Static theming:IconGeometries.Share}" />
+            </Button>
+          </Grid>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </DataTemplate>
 
-        <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="5">
-          <StackPanel Classes="msg-meta" Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="{DynamicResource AgentDisplayName}" FontSize="12" FontWeight="SemiBold" />
-            <Border Classes="badge muted" IsVisible="{Binding ShowLaneBadge}" Padding="7,1">
-              <TextBlock Text="{Binding LaneName}" />
-            </Border>
-            <TextBlock Text="{Binding Time}" Classes="caption" />
-          </StackPanel>
+  <!-- ============ 图片气泡 ============ -->
+  <DataTemplate x:Key="ChatImageTemplate" x:DataType="items:ChatMessageItem">
+    <Grid Margin="0,0,0,12" controls:EntranceAnimation.Enabled="True"
+          ColumnDefinitions="32,*">
+      <Ellipse Width="30" Height="30" VerticalAlignment="Top">
+        <Ellipse.Fill>
+          <ImageBrush Source="{DynamicResource AgentAvatar}" Stretch="UniformToFill" AlignmentY="Top" />
+        </Ellipse.Fill>
+      </Ellipse>
 
-          <Border HorizontalAlignment="Left"
-                  CornerRadius="14"
-                  ClipToBounds="True"
-                  BorderBrush="{DynamicResource BorderSoftBrush}"
-                  BorderThickness="1"
-                  Background="{DynamicResource CardBrush}">
-            <Panel>
-              <Image Source="{Binding Image}"
-                     IsVisible="{Binding HasImage}"
-                     MaxWidth="{Binding ImageMaxWidth}"
-                     Stretch="Uniform" />
-
-              <Border IsVisible="{Binding IsImageLoading}"
-                      Width="240" Height="140"
-                      Background="{DynamicResource CardHoverBrush}">
-                <TextBlock Text="正在加载图片…" Classes="caption"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-
-              <Border IsVisible="{Binding ImageFailed}"
-                      Width="260" Padding="16,12"
-                      Background="{DynamicResource CardHoverBrush}">
-                <TextBlock Text="图片加载失败" Classes="caption" />
-              </Border>
-
-              <Button Classes="msg-toggle"
-                      HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                      Margin="8"
-                      IsVisible="{Binding HasImage}"
-                      Command="{Binding OpenImageCommand}"
-                      ToolTip.Tip="Quick Look 预览 / 打开原图">
-                <Border Background="{DynamicResource ScrimBrush}"
-                        Padding="8,4" CornerRadius="8">
-                  <TextBlock Text="⤢" FontSize="11"
-                             Foreground="{DynamicResource TextDimBrush}" />
-                </Border>
-              </Button>
-
-              <!-- 角色页专属：抠成透明背景并替换立绘（工作台不注入处理器，不显示） -->
-              <Button Classes="msg-toggle"
-                      HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                      Margin="8"
-                      IsVisible="{Binding CanSetPortrait}"
-                      IsEnabled="{Binding !IsSettingPortrait}"
-                      Command="{Binding SetPortraitCommand}"
-                      ToolTip.Tip="抠图并替换为立绘（纯色背景效果最好）">
-                <Border Background="{DynamicResource ScrimBrush}"
-                        Padding="8,4" CornerRadius="8">
-                  <StackPanel Orientation="Horizontal" Spacing="4">
-                    <TextBlock Text="✂" FontSize="11"
-                               Foreground="{DynamicResource TextDimBrush}" />
-                    <TextBlock Text="{Binding PortraitActionLabel}" FontSize="11"
-                               Foreground="{DynamicResource TextDimBrush}" />
-                  </StackPanel>
-                </Border>
-              </Button>
-            </Panel>
+      <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="5">
+        <StackPanel Classes="msg-meta" Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="{DynamicResource AgentDisplayName}" FontSize="12" FontWeight="SemiBold" />
+          <Border Classes="badge muted" IsVisible="{Binding ShowLaneBadge}" Padding="7,1">
+            <TextBlock Text="{Binding LaneName}" />
           </Border>
-
-          <TextBlock Text="{Binding PortraitStatus}"
-                     IsVisible="{Binding HasPortraitStatus}"
-                     Classes="caption"
-                     TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Time}" Classes="caption" />
         </StackPanel>
-      </Grid>
 
-      <!-- 思考过程：默认折叠，展开看完整思考；宽度跟助手气泡对齐 -->
-      <Border IsVisible="{Binding IsReasoning}"
-              HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
+        <Border HorizontalAlignment="Left"
+                CornerRadius="14"
+                ClipToBounds="True"
+                BorderBrush="{DynamicResource BorderSoftBrush}"
+                BorderThickness="1"
+                Background="{DynamicResource CardBrush}">
+          <Panel>
+            <Image Source="{Binding Image}"
+                   IsVisible="{Binding HasImage}"
+                   MaxWidth="{Binding ImageMaxWidth}"
+                   Stretch="Uniform" />
+
+            <Border IsVisible="{Binding IsImageLoading}"
+                    Width="240" Height="140"
+                    Background="{DynamicResource CardHoverBrush}">
+              <TextBlock Text="正在加载图片…" Classes="caption"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+
+            <Border IsVisible="{Binding ImageFailed}"
+                    Width="260" Padding="16,12"
+                    Background="{DynamicResource CardHoverBrush}">
+              <TextBlock Text="图片加载失败" Classes="caption" />
+            </Border>
+
+            <Button Classes="msg-toggle"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="8"
+                    IsVisible="{Binding HasImage}"
+                    Command="{Binding OpenImageCommand}"
+                    ToolTip.Tip="Quick Look 预览 / 打开原图">
+              <Border Background="{DynamicResource ScrimBrush}"
+                      Padding="8,4" CornerRadius="8">
+                <TextBlock Text="⤢" FontSize="11"
+                           Foreground="{DynamicResource TextDimBrush}" />
+              </Border>
+            </Button>
+
+            <!-- 角色页专属：抠成透明背景并替换立绘（工作台不注入处理器，不显示） -->
+            <Button Classes="msg-toggle"
+                    HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                    Margin="8"
+                    IsVisible="{Binding CanSetPortrait}"
+                    IsEnabled="{Binding !IsSettingPortrait}"
+                    Command="{Binding SetPortraitCommand}"
+                    ToolTip.Tip="抠图并替换为立绘（纯色背景效果最好）">
+              <Border Background="{DynamicResource ScrimBrush}"
+                      Padding="8,4" CornerRadius="8">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="✂" FontSize="11"
+                             Foreground="{DynamicResource TextDimBrush}" />
+                  <TextBlock Text="{Binding PortraitActionLabel}" FontSize="11"
+                             Foreground="{DynamicResource TextDimBrush}" />
+                </StackPanel>
+              </Border>
+            </Button>
+          </Panel>
+        </Border>
+
+        <TextBlock Text="{Binding PortraitStatus}"
+                   IsVisible="{Binding HasPortraitStatus}"
+                   Classes="caption"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Grid>
+  </DataTemplate>
+
+  <!-- ============ 思考过程 ============ -->
+  <DataTemplate x:Key="ChatReasoningTemplate" x:DataType="items:ChatMessageItem">
+    <Grid Margin="0,0,0,12" controls:EntranceAnimation.Enabled="True">
+      <Border HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
               MaxWidth="{Binding BubbleMaxWidth}"
               Margin="{Binding ToolRowMargin}"
               Classes="tool-row">
@@ -434,10 +497,13 @@
           </ScrollViewer>
         </StackPanel>
       </Border>
+    </Grid>
+  </DataTemplate>
 
-      <!-- 系统注入：像思考/工具一样折叠成过程行，默认隐藏；展开看完整内容 -->
-      <Border IsVisible="{Binding IsSystemInput}"
-              HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
+  <!-- ============ 系统注入 ============ -->
+  <DataTemplate x:Key="ChatSystemInputTemplate" x:DataType="items:ChatMessageItem">
+    <Grid Margin="0,0,0,12" controls:EntranceAnimation.Enabled="True">
+      <Border HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
               MaxWidth="{Binding BubbleMaxWidth}"
               Margin="{Binding ToolRowMargin}"
               Classes="tool-row">
@@ -466,10 +532,13 @@
           </ScrollViewer>
         </StackPanel>
       </Border>
+    </Grid>
+  </DataTemplate>
 
-      <!-- 工具过程行：默认折叠，展开看完整参数与返回结果；宽度跟助手气泡对齐 -->
-      <Border IsVisible="{Binding IsTool}"
-              HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
+  <!-- ============ 工具过程行 ============ -->
+  <DataTemplate x:Key="ChatToolTemplate" x:DataType="items:ChatMessageItem">
+    <Grid Margin="0,0,0,12" controls:EntranceAnimation.Enabled="True">
+      <Border HorizontalAlignment="{Binding BubbleHorizontalAlignment}"
               MaxWidth="{Binding BubbleMaxWidth}"
               Margin="{Binding ToolRowMargin}"
               Classes="tool-row">
@@ -537,9 +606,11 @@
                               Width="220" Height="120"
                               Background="{DynamicResource CardHoverBrush}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                    Spacing="6">
-                          <TextBlock Text="◨" FontSize="24" Classes="accent"
-                                     HorizontalAlignment="Center" />
+                                    Spacing="8">
+                          <PathIcon Data="{x:Static theming:IconGeometries.Image}"
+                                    Width="32" Height="32"
+                                    Classes="accent"
+                                    HorizontalAlignment="Center" />
                           <TextBlock Text="正在加载图片…" Classes="caption"
                                      IsVisible="{Binding IsImageLoading}" />
                           <TextBlock Text="图片加载失败" Classes="caption"
@@ -555,8 +626,18 @@
           </ItemsControl>
         </StackPanel>
       </Border>
-
     </Grid>
   </DataTemplate>
+
+  <!-- 按 Kind 选模板；所有聊天列表继续用这个资源键，不需要改 View。 -->
+  <controls:ChatMessageTemplateSelector x:Key="ChatMessageTemplate"
+      UserTemplate="{StaticResource ChatUserTemplate}"
+      AssistantTemplate="{StaticResource ChatAssistantTemplate}"
+      ImageTemplate="{StaticResource ChatImageTemplate}"
+      FileTemplate="{StaticResource ChatFileTemplate}"
+      ToolTemplate="{StaticResource ChatToolTemplate}"
+      ReasoningTemplate="{StaticResource ChatReasoningTemplate}"
+      SystemTemplate="{StaticResource ChatSystemTemplate}"
+      SystemInputTemplate="{StaticResource ChatSystemInputTemplate}" />
 
 </ResourceDictionary>

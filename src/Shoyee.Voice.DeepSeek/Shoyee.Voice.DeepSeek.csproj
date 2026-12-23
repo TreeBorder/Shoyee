@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DeepSeek 语音实现：合成（/v1/tools/tts）+ 转写（/v1/tools/asr） -->
+  <ItemGroup>
+    <ProjectReference Include="..\Shoyee.Contracts\Shoyee.Contracts.csproj" />
+    <ProjectReference Include="..\Shoyee.Voice\Shoyee.Voice.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Shoyee.Voice.DeepSeek.Tests" />
+  </ItemGroup>
+</Project>

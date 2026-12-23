@@ -71,9 +71,26 @@ public sealed class CronRepository : ICronRepository
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// 删除任务时把它的任务会话一并归档（不删数据）：任务会话被 <c>session.list</c> 排除是靠
+    /// 「被 cron 任务引用」这条关系，任务删了关系就没了，不归档的话它会重新冒进对话列表。
+    /// </remarks>
     public async Task<bool> DeleteAsync(string jobId, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        var sessionId = await context.CronJobs.AsNoTracking()
+            .Where(x => x.Id == jobId)
+            .Select(x => x.SessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!string.IsNullOrEmpty(sessionId))
+        {
+            await context.Sessions
+                .Where(x => x.Id == sessionId)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(x => x.Archived, true),
+                    cancellationToken);
+        }
+
         await context.CronExecutions
             .Where(x => x.JobId == jobId)
             .ExecuteDeleteAsync(cancellationToken);

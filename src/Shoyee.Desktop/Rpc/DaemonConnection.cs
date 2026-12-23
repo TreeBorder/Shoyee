@@ -246,7 +246,11 @@ public sealed class DaemonConnection : IAsyncDisposable
         Volatile.Write(ref _work, work);
 
         var roleplayError = await TryConnectRoleplayAsync(cancellationToken).ConfigureAwait(false);
-        SetState(new DaemonConnectionState(DaemonStatus.Connected, work.Hello.Workspace, roleplayError));
+        SetState(new DaemonConnectionState(
+            DaemonStatus.Connected,
+            work.Hello.Workspace,
+            roleplayError,
+            work.Hello.Capabilities));
         return roleplayError;
     }
 

@@ -7,6 +7,7 @@ using Shoyee.Tools.Cron;
 using Shoyee.Tools.Files;
 using Shoyee.Tools.Media;
 using Shoyee.Tools.Notes;
+using Shoyee.Tools.Ocr;
 using Shoyee.Tools.Photo;
 using Shoyee.Tools.Process;
 using Shoyee.Tools.Memory;
@@ -31,16 +32,22 @@ public sealed class ToolsetBuilder
     private readonly WorkspaceConfig _config;
     private readonly ToolsetServices _services;
     private readonly ToolPathPolicy _pathPolicy;
+    private readonly Action<string>? _onApprovalDenied;
 
     /// <summary>创建组装器。</summary>
     /// <param name="config">工作区配置。</param>
     /// <param name="services">可选工具依赖。</param>
-    public ToolsetBuilder(WorkspaceConfig config, ToolsetServices? services = null)
+    /// <param name="onApprovalDenied">文件写入未自动放行时的诊断出口（可空）。</param>
+    public ToolsetBuilder(
+        WorkspaceConfig config,
+        ToolsetServices? services = null,
+        Action<string>? onApprovalDenied = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         _config = config;
         _services = services ?? new ToolsetServices();
         _pathPolicy = ToolPathPolicy.FromConfig(config);
+        _onApprovalDenied = onApprovalDenied;
     }
 
     /// <summary>
@@ -94,11 +101,15 @@ public sealed class ToolsetBuilder
         var rules = profile == ToolProfile.Work
             ? new List<Func<ToolAutoApprovalRuleContext, ValueTask<bool>>>
             {
-                ToolApprovalRules.WorkspacePathsAutoApprovalRule(_config, (_services.Notes as ILocalNotesFiles)?.Root),
+                ToolApprovalRules.WorkspacePathsAutoApprovalRule(
+                    _config,
+                    (_services.Notes as ILocalNotesFiles)?.Root,
+                    _onApprovalDenied),
                 ToolApprovalRules.SafeShellAutoApprovalRule,
             }
             : [];
 
+        _onApprovalDenied?.Invoke($"规则挂载：profile={profile} 工具={tools.Count} 规则={rules.Count}");
         return new Toolset(tools, rules);
     }
 
@@ -147,6 +158,12 @@ public sealed class ToolsetBuilder
         if (_services.Web is not null)
         {
             descriptors.AddRange(WebTool.Create(_services.Web));
+        }
+
+        // OCR：配了供应商才挂 ocr_read
+        if (OcrTool.Create(_config, _services.Ocr, _pathPolicy) is { } ocr)
+        {
+            descriptors.Add(ocr);
         }
 
         // 语音：哪个方向配了 provider 就挂哪些工具（voice_speak/help 靠合成，voice_transcribe 靠转写）

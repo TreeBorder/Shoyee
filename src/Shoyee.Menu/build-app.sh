@@ -5,7 +5,7 @@
 # daemon / shoyee-ctl / 桌面端的可执行文件由 install-app.sh 发布进同一个 bundle；
 # 本地开发时也可以用 SHOYEE_CTL / SHOYEE_DAEMON 指到 bin/ 里的产物，不必装到 /Applications。
 #
-# 签名优先级：SHOYEE_CODESIGN_IDENTITY → 本机第一张 Apple Development 证书 → BorderTools Local Dev → ad-hoc。
+# 签名优先级：SHOYEE_CODESIGN_IDENTITY → Shoyee App Local Dev（自签，需在钥匙串里信任）→ 本机第一张 Apple Development 证书 → ad-hoc。
 # UNUserNotificationCenter 要求进程有 bundle id 且签名稳定，否则 TCC 每次都会当新应用。
 set -euo pipefail
 
@@ -52,14 +52,14 @@ fi
 
 IDENTITY="${SHOYEE_CODESIGN_IDENTITY:-}"
 if [ -z "$IDENTITY" ]; then
+    # 自签的「Shoyee App Local Dev」（要在钥匙串访问里设成「始终信任」），与整包同身份。
     IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
-        | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' \
+        | sed -n 's/.*"\(Shoyee App Local Dev\)".*/\1/p' \
         | head -n 1)"
 fi
 if [ -z "$IDENTITY" ]; then
-    # 本机没有 Apple 证书时，沿用与筱义.app 相同的自签名身份，至少保证 TCC 记录稳定。
     IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
-        | sed -n 's/.*"\(BorderTools Local Dev\)".*/\1/p' \
+        | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' \
         | head -n 1)"
 fi
 

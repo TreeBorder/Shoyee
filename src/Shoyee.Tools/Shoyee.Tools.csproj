@@ -4,6 +4,7 @@
     <ProjectReference Include="..\Shoyee.Contracts\Shoyee.Contracts.csproj" />
     <ProjectReference Include="..\Shoyee.Memory\Shoyee.Memory.csproj" />
     <ProjectReference Include="..\Shoyee.Notes\Shoyee.Notes.csproj" />
+    <ProjectReference Include="..\Shoyee.Ocr\Shoyee.Ocr.csproj" />
     <ProjectReference Include="..\Shoyee.Photo\Shoyee.Photo.csproj" />
     <ProjectReference Include="..\Shoyee.Voice\Shoyee.Voice.csproj" />
     <ProjectReference Include="..\Shoyee.Web\Shoyee.Web.csproj" />
@@ -15,6 +16,5 @@
     <PackageReference Include="Microsoft.Agents.AI.Tools.Shell" />
     <!-- MCP 客户端：官方 SDK，McpClientTool 直接进 ChatOptions.Tools -->
     <PackageReference Include="ModelContextProtocol.Core" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
 </Project>

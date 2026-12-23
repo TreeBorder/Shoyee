@@ -18,13 +18,13 @@ public abstract partial class ConversationLayoutViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsFullWidth { get; set; } = true;
 
-    /// <summary>是否显示工具调用行（默认显示；每行仍然默认折叠）。</summary>
+    /// <summary>是否显示工具调用行（工作模式默认显示；角色模式在构造函数里改成默认隐藏）。</summary>
     [ObservableProperty]
     public partial bool ShowToolCalls { get; set; } = true;
 
-    /// <summary>是否显示思考过程（默认不显示）。</summary>
+    /// <summary>是否显示思考过程（工作模式默认显示；角色模式在构造函数里改成默认隐藏）。</summary>
     [ObservableProperty]
-    public partial bool ShowReasoning { get; set; }
+    public partial bool ShowReasoning { get; set; } = true;
 
     /// <summary>是否显示系统注入消息（心跳 / 定时 / 后台回执；默认不显示，免得混进对话）。</summary>
     [ObservableProperty]

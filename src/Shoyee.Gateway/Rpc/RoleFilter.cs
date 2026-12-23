@@ -73,6 +73,15 @@ public static class RoleFilter
         RpcMethods.NotifyTest,
     };
 
+    /// <summary>可选集成：任务看板（未配置 board 时即使放行也会返回「未启用」）。</summary>
+    private static readonly HashSet<string> BoardMethods = new(StringComparer.Ordinal)
+    {
+        RpcMethods.BoardGet,
+        RpcMethods.BoardTask,
+        RpcMethods.BoardMeta,
+        RpcMethods.BoardTasks,
+    };
+
     /// <summary>工作台运行时视图：工具清单、MCP、状态、用量、重启（设置页用）。</summary>
     private static readonly HashSet<string> RuntimeViewMethods = new(StringComparer.Ordinal)
     {
@@ -119,6 +128,7 @@ public static class RoleFilter
                 || ImageMethods.Contains(method)
                 || CronMethods.Contains(method)
                 || NotifyMethods.Contains(method)
+                || BoardMethods.Contains(method)
                 || WorkspaceMethods.Contains(method)
                 || RuntimeViewMethods.Contains(method)
                 || method == RpcMethods.ConfigGet

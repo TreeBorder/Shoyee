@@ -67,10 +67,22 @@ public sealed class ChannelApprovalRouterTests
     }
 
     [Fact]
+    public async Task DesktopOriginatedTurn_IsSkipped()
+    {
+        var approvals = new StubApprovalConsole();
+        approvals.Pending.Add(Request("apv_1", "terminal", "rm -rf /tmp/x", replyTarget: null));
+        var (router, sender, _) = Create(approvals, lane: LaneRecord(Lane, Target));
+
+        await router.PublishAsync(RpcEvents.ApprovalRequest, approvals.Pending[0]);
+
+        Assert.Empty(sender.Texts);
+    }
+
+    [Fact]
     public async Task LaneWithoutTarget_IsSkipped()
     {
         var approvals = new StubApprovalConsole();
-        approvals.Pending.Add(Request("apv_1", "terminal", "rm -rf /tmp/x"));
+        approvals.Pending.Add(Request("apv_1", "terminal", "rm -rf /tmp/x", replyTarget: null));
         var (router, sender, _) = Create(approvals, lane: LaneRecord(Lane, null));
 
         await router.PublishAsync(RpcEvents.ApprovalRequest, approvals.Pending[0]);
@@ -122,7 +134,8 @@ public sealed class ChannelApprovalRouterTests
 
         await router.PublishAsync(
             RpcEvents.ApprovalResolved,
-            new ApprovalResolvedDto("apv_1", ApprovalDecision.Approved, DateTimeOffset.UnixEpoch, Session, Lane));
+            new ApprovalResolvedDto(
+                "apv_1", ApprovalDecision.Approved, DateTimeOffset.UnixEpoch, Session, Lane, Target));
 
         Assert.Equal(1, channel.StartCount);
         await typing.StopAsync(Lane, Target);
@@ -142,7 +155,8 @@ public sealed class ChannelApprovalRouterTests
 
         await router.PublishAsync(
             RpcEvents.ApprovalResolved,
-            new ApprovalResolvedDto("apv_1", ApprovalDecision.Approved, DateTimeOffset.UnixEpoch, Session, Lane));
+            new ApprovalResolvedDto(
+                "apv_1", ApprovalDecision.Approved, DateTimeOffset.UnixEpoch, Session, Lane, Target));
 
         Assert.Equal(0, channel.StartCount);
     }
@@ -210,7 +224,11 @@ public sealed class ChannelApprovalRouterTests
         DateTimeOffset.UnixEpoch,
         LastTarget: lastTarget);
 
-    private static ApprovalRequestDto Request(string id, string tool, string command) => new(
+    private static ApprovalRequestDto Request(
+        string id,
+        string tool,
+        string command,
+        string? replyTarget = Target) => new(
         id,
         Session,
         "trn_1",
@@ -219,5 +237,6 @@ public sealed class ChannelApprovalRouterTests
         Arguments: null,
         DateTimeOffset.UnixEpoch,
         DateTimeOffset.UnixEpoch.AddMinutes(10),
-        Lane);
+        Lane,
+        replyTarget);
 }

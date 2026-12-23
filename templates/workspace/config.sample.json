@@ -56,6 +56,7 @@
   },
   "tools": {
     "autoApproveReadOnly": true,
+    "autoApproveRoots": [],
     "mcp": [],
     "subagents": {
       "agents": [],
@@ -78,6 +79,16 @@
       "deepseek": {
         "baseUrl": "https://api.deepseek.com/v1",
         "apiKeyEnv": "DEEPSEEK_API_KEY"
+      }
+    }
+  },
+  "ocr": {
+    "provider": "deepseek",
+    "providers": {
+      "deepseek": {
+        "baseUrl": "https://api.deepseek.com",
+        "apiKeyEnv": "DEEPSEEK_API_KEY",
+        "timeoutSeconds": 220
       }
     }
   },

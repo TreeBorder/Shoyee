@@ -218,7 +218,11 @@ internal static class AgentStreamRunner
                                 break;
 
                             case UsageContent reported:
-                                usage.Add(reported.Details);
+                                if (usage.Add(reported.Details) && usage.LastCall is { } lastCall)
+                                {
+                                    await observer.OnUsageAsync(lastCall, CancellationToken.None).ConfigureAwait(false);
+                                }
+
                                 break;
                         }
                     }

@@ -15,6 +15,9 @@ public static class RpcEvents
     /// <summary>工具调用阶段（start/end）。</summary>
     public const string TurnTool = "turn.tool";
 
+    /// <summary>轮次中单次模型调用的上下文占用更新。</summary>
+    public const string TurnContext = "turn.context";
+
     /// <summary>轮次完成。</summary>
     public const string TurnCompleted = "turn.completed";
 

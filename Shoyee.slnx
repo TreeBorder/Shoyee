@@ -18,6 +18,10 @@
     <Project Path="src/Shoyee.Web/Shoyee.Web.csproj" />
     <Project Path="src/Shoyee.Web.DeepSeek/Shoyee.Web.DeepSeek.csproj" />
   </Folder>
+  <Folder Name="/02-Capabilities/Ocr/">
+    <Project Path="src/Shoyee.Ocr/Shoyee.Ocr.csproj" />
+    <Project Path="src/Shoyee.Ocr.DeepSeek/Shoyee.Ocr.DeepSeek.csproj" />
+  </Folder>
   <Folder Name="/02-Capabilities/Notes/">
     <Project Path="src/Shoyee.Notes/Shoyee.Notes.csproj" />
     <Project Path="src/Shoyee.Notes.Obsidian/Shoyee.Notes.Obsidian.csproj" />
@@ -25,16 +29,21 @@
   <Folder Name="/02-Capabilities/Voice/">
     <Project Path="src/Shoyee.Voice/Shoyee.Voice.csproj" />
     <Project Path="src/Shoyee.Voice.Mimo/Shoyee.Voice.Mimo.csproj" />
+    <Project Path="src/Shoyee.Voice.DeepSeek/Shoyee.Voice.DeepSeek.csproj" />
     <Project Path="src/Shoyee.Voice.Apple/Shoyee.Voice.Apple.csproj" />
   </Folder>
   <Folder Name="/02-Capabilities/Photo/">
     <Project Path="src/Shoyee.Photo/Shoyee.Photo.csproj" />
     <Project Path="src/Shoyee.Photo.Comfy/Shoyee.Photo.Comfy.csproj" />
+    <Project Path="src/Shoyee.Photo.Sdcli/Shoyee.Photo.Sdcli.csproj" />
   </Folder>
   <Folder Name="/02-Capabilities/Channels/">
     <Project Path="src/Shoyee.Channels/Shoyee.Channels.csproj" />
     <Project Path="src/Shoyee.Channels.Mattermost/Shoyee.Channels.Mattermost.csproj" />
     <Project Path="src/Shoyee.Channels.WeChat/Shoyee.Channels.WeChat.csproj" />
+  </Folder>
+  <Folder Name="/02-Capabilities/Squad/">
+    <Project Path="src/Shoyee.Squad/Shoyee.Squad.csproj" />
   </Folder>
   <Folder Name="/02-Capabilities/Notify/">
     <Project Path="src/Shoyee.Notify.ServerChan/Shoyee.Notify.ServerChan.csproj" />
@@ -76,21 +85,29 @@
   <Folder Name="/tests/02-Capabilities/Web/">
     <Project Path="tests/Shoyee.Web.DeepSeek.Tests/Shoyee.Web.DeepSeek.Tests.csproj" />
   </Folder>
+  <Folder Name="/tests/02-Capabilities/Ocr/">
+    <Project Path="tests/Shoyee.Ocr.DeepSeek.Tests/Shoyee.Ocr.DeepSeek.Tests.csproj" />
+  </Folder>
   <Folder Name="/tests/02-Capabilities/Notes/">
     <Project Path="tests/Shoyee.Notes.Obsidian.Tests/Shoyee.Notes.Obsidian.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/02-Capabilities/Voice/">
     <Project Path="tests/Shoyee.Voice.Mimo.Tests/Shoyee.Voice.Mimo.Tests.csproj" />
+    <Project Path="tests/Shoyee.Voice.DeepSeek.Tests/Shoyee.Voice.DeepSeek.Tests.csproj" />
     <Project Path="tests/Shoyee.Voice.Apple.Tests/Shoyee.Voice.Apple.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/02-Capabilities/Photo/">
     <Project Path="tests/Shoyee.Photo.Tests/Shoyee.Photo.Tests.csproj" />
     <Project Path="tests/Shoyee.Photo.Comfy.Tests/Shoyee.Photo.Comfy.Tests.csproj" />
+    <Project Path="tests/Shoyee.Photo.Sdcli.Tests/Shoyee.Photo.Sdcli.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/02-Capabilities/Channels/">
     <Project Path="tests/Shoyee.Channels.Tests/Shoyee.Channels.Tests.csproj" />
     <Project Path="tests/Shoyee.Channels.Mattermost.Tests/Shoyee.Channels.Mattermost.Tests.csproj" />
     <Project Path="tests/Shoyee.Channels.WeChat.Tests/Shoyee.Channels.WeChat.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/02-Capabilities/Squad/">
+    <Project Path="tests/Shoyee.Squad.Tests/Shoyee.Squad.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/02-Capabilities/Notify/">
     <Project Path="tests/Shoyee.Notify.ServerChan.Tests/Shoyee.Notify.ServerChan.Tests.csproj" />

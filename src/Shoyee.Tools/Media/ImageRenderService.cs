@@ -49,8 +49,7 @@ public sealed class ImageRenderService : IImageService
                         request.Negative?.Trim() ?? string.Empty,
                         width,
                         height,
-                        Random.Shared.Next(1, int.MaxValue),
-                        FileNamePrefix: "image"),
+                        Random.Shared.Next(1, int.MaxValue)),
                     cancellationToken)
                 .ConfigureAwait(false);
 

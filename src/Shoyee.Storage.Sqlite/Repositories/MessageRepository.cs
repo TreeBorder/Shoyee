@@ -236,10 +236,10 @@ public sealed class MessageRepository : IMessageRepository
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
         // messages_fts 是虚表，没有外键；必须先按 message_id 显式删，否则留下孤儿索引
-        await context.Database.ExecuteSqlInterpolatedAsync(
+        await context.Database.ExecuteSqlAsync(
             $"DELETE FROM messages_fts WHERE message_id IN (SELECT id FROM messages WHERE session_id = {sessionId});",
             cancellationToken);
-        var deleted = await context.Database.ExecuteSqlInterpolatedAsync(
+        var deleted = await context.Database.ExecuteSqlAsync(
             $"DELETE FROM messages WHERE session_id = {sessionId};",
             cancellationToken);
 
@@ -353,7 +353,7 @@ public sealed class MessageRepository : IMessageRepository
             return;
         }
 
-        await context.Database.ExecuteSqlInterpolatedAsync(
+        await context.Database.ExecuteSqlAsync(
             $"INSERT INTO messages_fts (content, message_id) VALUES ({projection.Content}, {messageId});",
             cancellationToken);
     }

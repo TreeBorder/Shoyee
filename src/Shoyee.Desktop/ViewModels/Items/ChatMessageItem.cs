@@ -1,10 +1,13 @@
+using System.Diagnostics;
 using System.Text;
 using Avalonia;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Shoyee.Desktop.Conversations;
+using Shoyee.Desktop.Theming;
 
 namespace Shoyee.Desktop.ViewModels.Items;
 
@@ -18,6 +21,9 @@ public partial class ChatMessageItem : ObservableObject
 {
     /// <summary>展示类别。</summary>
     public required ChatEntryKind Kind { get; init; }
+
+    /// <summary>daemon 里的消息 id（历史分页的锚点）；本地行 / 示例数据为 0。</summary>
+    public long MessageId { get; init; }
 
     /// <summary>正文（工具行是摘要，思考行是完整思考）；流式输出时逐段追加。</summary>
     [ObservableProperty]
@@ -125,8 +131,17 @@ public partial class ChatMessageItem : ObservableObject
     /// <summary>文件卡片：类别图标字形。</summary>
     public string FileGlyph => FileCard?.Glyph ?? "▤";
 
+    /// <summary>文件卡片：类别矢量图标。</summary>
+    public Geometry FileIcon => FileCard?.KindIcon ?? IconGeometries.Document;
+
     /// <summary>文件当前是否还能打开。</summary>
     public bool CanOpenFile => LocalFileOpener.CanOpen(FilePath);
+
+    /// <summary>文件能否在 Finder 中显示。</summary>
+    public bool CanRevealFile => LocalFileOpener.CanReveal(FilePath);
+
+    /// <summary>文件能否调用系统分享。</summary>
+    public bool CanShareFile => LocalFileSharing.CanShare(FilePath);
 
     /// <summary>文件卡片上的操作提示。</summary>
     public string FileActionTip => !CanOpenFile
@@ -204,6 +219,14 @@ public partial class ChatMessageItem : ObservableObject
             LocalFileOpener.Open(path);
         }
     }
+
+    /// <summary>在 Finder 中显示文件气泡指向的本地文件。</summary>
+    [RelayCommand]
+    private void RevealFile() => LocalFileOpener.Reveal(FilePath);
+
+    /// <summary>分享文件气泡指向的本地文件。</summary>
+    [RelayCommand]
+    private void ShareFile() => LocalFileSharing.Share(FilePath);
 
     private Func<ChatMessageItem, Task>? _speechSynthesis;
 
@@ -416,21 +439,21 @@ public partial class ChatMessageItem : ObservableObject
         if (room <= 0)
         {
             Truncate();
-            Emit();
+            Emit(force: true);
             return;
         }
 
         if (delta.Length <= room)
         {
             _streamed.Append(delta);
+            Emit();
         }
         else
         {
             _streamed.Append(delta.AsSpan(0, room));
             Truncate();
+            Emit(force: true);
         }
-
-        Emit();
     }
 
     /// <summary>流式正文最多保留的字符数：思考行更小（完整思考在库里，桌面只留可读的一段）。</summary>
@@ -455,8 +478,25 @@ public partial class ChatMessageItem : ObservableObject
             : "\n\n…（内容过长，后面的部分未展示）");
     }
 
-    private void Emit()
+    /// <summary>
+    /// 流式刷新节流：长思考每次刷新都要把整段文本重新赋给控件、整段重排，
+    /// 压到约 8 次/秒能明显降开销；停流时强制补上最后一帧。
+    /// </summary>
+    private static readonly long EmitIntervalTicks = Stopwatch.Frequency * 120 / 1000;
+
+    private long _lastEmitTimestamp;
+
+    private void Emit(bool force = false)
     {
+        if (!force
+            && IsStreaming
+            && _lastEmitTimestamp != 0
+            && Stopwatch.GetTimestamp() - _lastEmitTimestamp < EmitIntervalTicks)
+        {
+            return;
+        }
+
+        _lastEmitTimestamp = Stopwatch.GetTimestamp();
         _lastEmitted = _streamed.ToString();
         Text = _lastEmitted;
     }
@@ -483,6 +523,33 @@ public partial class ChatMessageItem : ObservableObject
     }
 
     partial void OnIsExpandedChanged(bool value) => OnPropertyChanged(nameof(ExpandGlyph));
+
+    /// <summary>停止流式时把还没刷出去的最后一段补上，然后释放累计缓冲的容量。</summary>
+    partial void OnIsStreamingChanged(bool value)
+    {
+        if (!value && _streamed.Length > 0)
+        {
+            Emit(force: true);
+            // 流式结束后 Text 字符串已经是完整内容，累计缓冲没有必要继续占一份内存。
+            _streamed.Clear();
+            _streamed.Capacity = 0;
+        }
+    }
+
+    /// <summary>消息移出聊天窗口时释放图片等非托管资源。</summary>
+    public void ReleaseResources()
+    {
+        if (Image is { } image)
+        {
+            Image = null;
+            image.Dispose();
+        }
+
+        foreach (var attachment in Attachments)
+        {
+            attachment.ReleaseImage();
+        }
+    }
 
     partial void OnTextChanged(string value)
     {

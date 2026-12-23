@@ -12,6 +12,11 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var refreshing = false
     private var timer: Timer?
 
+    /// 只有菜单里的「退出菜单栏」算用户主动退出。系统设置改权限后点「退出后重新打开」、
+    /// 或别的东西发来 quit 事件，都走同一个 NSApplication 终止路径，只能在这里区分：
+    /// 用户主动退出 → exit 0（daemon 认定「不要再拉起」）；其余 → 非 0，让 daemon 三秒后重新拉起。
+    private var userQuit = false
+
     static func run() -> Never {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -33,6 +38,18 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         rebuild()
 
+        // 桌面端起来时立刻收掉「正在打开界面…」，不用等下一次 20 秒轮询。
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.lastAction == Self.openingDesktopMessage,
+                  self.isDesktopRunning() else { return }
+            self.lastAction = nil
+            self.rebuild()
+        }
+
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             self?.refresh()
@@ -41,6 +58,11 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
+        // 系统发起的退出（改权限后点「退出后重新打开」、注销、被别的 App 关掉）不是用户不要菜单栏了，
+        // 用非 0 退出码让 MenuLauncher 三秒后重新拉起；只有菜单里的「退出菜单栏」才允许退出码 0。
+        if !userQuit {
+            exit(3)
+        }
     }
 
     /// 菜单栏图标：Resources/menubar.png（由 meinv.svg 渲染的剪影）。
@@ -62,6 +84,11 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// 菜单将要打开时先拿一次最新状态（下拉里先显示上一次的结果，刷新回来再重建）。
     func menuWillOpen(_ menu: NSMenu) {
+        // 打开菜单这一刻先同步清掉过期的「正在打开…」，再异步拉状态。
+        if lastAction == Self.openingDesktopMessage, isDesktopRunning() {
+            lastAction = nil
+            rebuild()
+        }
         refresh()
     }
 
@@ -76,6 +103,11 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async {
                 self.refreshing = false
                 self.apply(result)
+                // 桌面端起来后清掉「正在打开界面…」，否则会一直挂在菜单里。
+                // 看进程是否在跑，而不是看 Process 是否退出（桌面端本来就长期运行）。
+                if self.lastAction == Self.openingDesktopMessage, self.isDesktopRunning() {
+                    self.lastAction = nil
+                }
                 self.rebuild()
             }
         }
@@ -166,26 +198,50 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// 桌面端是同一个 bundle 的主可执行文件（Contents/MacOS/shoyee-desktop），按需启动。
     /// 已在运行就激活窗口，不重复起进程。
+    private static let openingDesktopMessage = "正在打开界面…"
+
+    private func desktopExecutableURL() -> URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/shoyee-desktop")
+    }
+
+    private func desktopApplication() -> NSRunningApplication? {
+        let url = desktopExecutableURL()
+        return NSWorkspace.shared.runningApplications.first {
+            $0.executableURL?.standardizedFileURL == url.standardizedFileURL
+        }
+    }
+
+    private func isDesktopRunning() -> Bool {
+        desktopApplication() != nil
+    }
+
     @objc private func openDesktop() {
-        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/shoyee-desktop")
+        let url = desktopExecutableURL()
         guard FileManager.default.isExecutableFile(atPath: url.path) else {
             lastAction = "找不到桌面端：\(url.path)"
             rebuild()
             return
         }
 
-        if let running = NSWorkspace.shared.runningApplications.first(where: {
-            $0.executableURL?.standardizedFileURL == url.standardizedFileURL
-        }) {
+        if let running = desktopApplication() {
             running.activate(options: [.activateAllWindows])
+            lastAction = nil
+            rebuild()
             return
         }
+
+        // 屏幕睡着时 Avalonia.Native 的 RenderTimer 会以 -6661 起不来：先唤醒屏幕再拉界面。
+        let wake = Process()
+        wake.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
+        wake.arguments = ["-u", "-t", "3"]
+        try? wake.run()
+        Thread.sleep(forTimeInterval: 1.0)
 
         let process = Process()
         process.executableURL = url
         do {
             try process.run()
-            lastAction = "正在打开界面…"
+            lastAction = Self.openingDesktopMessage
         } catch {
             lastAction = "打开界面失败：\(error.localizedDescription)"
         }
@@ -239,6 +295,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func quit() {
+        userQuit = true
         NSApplication.shared.terminate(nil)
     }
 

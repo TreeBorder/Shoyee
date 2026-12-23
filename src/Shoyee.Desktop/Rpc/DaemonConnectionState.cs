@@ -17,7 +17,17 @@ public enum DaemonStatus
 /// <param name="Status">当前状态。</param>
 /// <param name="Workspace">hello 返回的工作区（只有 <see cref="DaemonStatus.Connected"/> 时有值）。</param>
 /// <param name="Error">最近一次失败原因（连接正常时为 null）。</param>
+/// <param name="Capabilities">hello 返回的服务端能力位（未连接时为 null）。</param>
 public sealed record DaemonConnectionState(
     DaemonStatus Status,
     string? Workspace = null,
-    string? Error = null);
+    string? Error = null,
+    IReadOnlyList<string>? Capabilities = null)
+{
+    /// <summary>服务端是否声明了某个能力位（未连接 / 没拿到 hello 时为 false）。</summary>
+    /// <param name="capability">能力位名称，如 <c>board</c>。</param>
+    public bool HasCapability(string capability)
+        => Status == DaemonStatus.Connected
+           && Capabilities is { } list
+           && list.Contains(capability, StringComparer.Ordinal);
+}

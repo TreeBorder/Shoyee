@@ -19,6 +19,8 @@ namespace Shoyee.Contracts.Options;
 /// <param name="Attachments">入站附件自动分析（可空 = 默认开启）。</param>
 /// <param name="Notify">纯通知推送（可空 = 默认系统通知）。</param>
 /// <param name="Context">会话上下文压缩（可空 = 默认开启、高阈值兜底）。</param>
+/// <param name="Ocr">文档/图片文字识别（可空 = 用 DeepSeek 默认端点；<c>none</c> 关闭）。</param>
+/// <param name="Board">任务看板（可空 / 关闭 = 不注册看板服务，桌面不显示入口）。</param>
 public sealed record WorkspaceConfig(
     string Root,
     ModelProfiles Models,
@@ -34,7 +36,9 @@ public sealed record WorkspaceConfig(
     WebOptions? Web = null,
     AttachmentOptions? Attachments = null,
     NotifyOptions? Notify = null,
-    ContextOptions? Context = null)
+    ContextOptions? Context = null,
+    OcrOptions? Ocr = null,
+    BoardOptions? Board = null)
 {
     /// <summary>实际库文件路径。</summary>
     public string ResolveDatabasePath()

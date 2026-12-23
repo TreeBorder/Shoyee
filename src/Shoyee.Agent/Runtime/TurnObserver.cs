@@ -39,6 +39,12 @@ public abstract class TurnObserver
         CancellationToken cancellationToken = default)
         => default;
 
+    /// <summary>收到一次模型调用的 usage（工具循环里每次调用都会回调）。</summary>
+    /// <param name="call">该次调用的输入 / 输出 / 缓存命中。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    public virtual ValueTask OnUsageAsync(UsageCall call, CancellationToken cancellationToken = default)
+        => default;
+
     private sealed class NoneObserver : TurnObserver
     {
     }

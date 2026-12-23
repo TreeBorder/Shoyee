@@ -59,6 +59,25 @@ public partial class CronViewModel : ViewModelBase
     /// <summary>是否有执行记录。</summary>
     public bool HasExecutions => Executions.Count > 0;
 
+    /// <summary>最近执行的产出按 Markdown 渲染（关掉则看纯文本原文）。</summary>
+    [ObservableProperty]
+    public partial bool RenderMarkdown { get; set; } = true;
+
+    /// <summary>渲染切换按钮的文案。</summary>
+    public string RenderToggleLabel => RenderMarkdown ? "看原文" : "看排版";
+
+    /// <summary>看原文（给列表项绑定用，避免在 $parent 路径上写取反）。</summary>
+    public bool RenderRaw => !RenderMarkdown;
+
+    /// <summary>切换最近执行产出的渲染方式。</summary>
+    [RelayCommand]
+    private void ToggleRender()
+    {
+        RenderMarkdown = !RenderMarkdown;
+        OnPropertyChanged(nameof(RenderToggleLabel));
+        OnPropertyChanged(nameof(RenderRaw));
+    }
+
     /// <summary>列表上方的说明。</summary>
     public string HeaderSubtitle => Jobs.Count == 0
         ? "工作模式的定时任务 · 由模型用 cron 工具创建"

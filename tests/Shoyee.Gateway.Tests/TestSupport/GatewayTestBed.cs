@@ -94,7 +94,8 @@ internal sealed class GatewayTestBed : IAsyncDisposable
         IConfigReloader? configReloader = null,
         IImageService? images = null,
         IToolCatalog? toolCatalog = null,
-        IMcpControl? mcp = null)
+        IMcpControl? mcp = null,
+        IBoardService? board = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "shoyee-gw-" + Guid.NewGuid().ToString("N")[..8]);
         var paths = new ShoyeePaths(root);
@@ -166,7 +167,8 @@ internal sealed class GatewayTestBed : IAsyncDisposable
         var services = new RpcServices(
             sessions, turns, search, index, lanes, states, usage, config, options,
             Cron: cron, CronScheduler: cronScheduler, Notifications: notifications, Tts: tts, Assets: assets,
-            Images: images, ConfigReloader: configReloader, ToolCatalog: toolCatalog, Mcp: mcp, Events: hub);
+            Images: images, ConfigReloader: configReloader, ToolCatalog: toolCatalog, Mcp: mcp, Events: hub,
+            Board: board);
         var gate = new ShutdownGate();
         var control = new DaemonControl();
         var dispatcher = new RpcDispatcher(services, gate, control);

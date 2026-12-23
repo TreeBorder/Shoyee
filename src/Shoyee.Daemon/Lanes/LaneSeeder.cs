@@ -37,8 +37,15 @@ public static class LaneSeeder
 
         if (config.Channels.Mattermost is { } mattermost)
         {
-            lanes.Add(ToLane(mattermost.Roleplay, Mode.Roleplay, now));
-            lanes.Add(ToLane(mattermost.Work, Mode.Work, now));
+            if (mattermost.Roleplay is { } roleplay)
+            {
+                lanes.Add(ToLane(roleplay, Mode.Roleplay, now));
+            }
+
+            if (mattermost.Work is { } work)
+            {
+                lanes.Add(ToLane(work, Mode.Work, now));
+            }
         }
 
         if (config.Channels.WeChat is { } weChat)

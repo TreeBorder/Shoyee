@@ -40,11 +40,12 @@ public sealed class TurnUsage
 
     /// <summary>累加一次模型调用的用量。</summary>
     /// <param name="details">流式 update / 响应里的用量。</param>
-    public void Add(UsageDetails? details)
+    /// <returns>是否真的记下了一次调用。</returns>
+    public bool Add(UsageDetails? details)
     {
         if (details is null)
         {
-            return;
+            return false;
         }
 
         var input = details.InputTokenCount ?? 0;
@@ -52,13 +53,14 @@ public sealed class TurnUsage
         var cached = details.CachedInputTokenCount ?? 0;
         if (input == 0 && output == 0 && cached == 0 && details.TotalTokenCount is null or 0)
         {
-            return;
+            return false;
         }
 
         _calls.Add(new UsageCall((int)input, (int)output, (int)cached));
         InputTokens += (int)input;
         OutputTokens += (int)output;
         CacheHitTokens += (int)cached;
+        return true;
     }
 
     /// <summary>转成契约用量汇总；未命中 = 输入 - 命中（不出现负数）。</summary>

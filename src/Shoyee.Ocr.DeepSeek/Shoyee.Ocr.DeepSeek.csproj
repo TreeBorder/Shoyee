@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DeepSeek OCR 实现（POST /v1/tools/ocr） -->
+  <ItemGroup>
+    <ProjectReference Include="..\Shoyee.Contracts\Shoyee.Contracts.csproj" />
+    <ProjectReference Include="..\Shoyee.Ocr\Shoyee.Ocr.csproj" />
+  </ItemGroup>
+</Project>

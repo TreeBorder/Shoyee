@@ -14,7 +14,7 @@
 ## 平台
 
 - **当前主要在 macOS 上跑**：菜单栏壳（`Shoyee.Menu`）、Apple 本地转写（`Shoyee.Voice.Apple`）、系统通知与 launchd 部署是 macOS 专用。
-- 主体是 .NET 10 + Avalonia：daemon、网关、会话、工具、桌面端都不依赖 macOS，Windows / Linux 在计划中。
+- 主体是 .NET 11 + Avalonia：daemon、网关、会话、工具、桌面端都不依赖 macOS，Windows / Linux 在计划中。
 - 移植时需要替换的只有上面那几个平台模块和发布脚本，业务层不需要分支。
 
 ## 仓库结构
@@ -30,7 +30,7 @@ src/
   Shoyee.Channels*        入站管线、投递台账、Mattermost / 微信适配器
   Shoyee.Proactive        心跳、主动问候、cron 调度
   Shoyee.Notes*           笔记库检索（Obsidian 等）
-  Shoyee.Photo*           图片能力契约与 ComfyUI 供应商
+  Shoyee.Photo*           图片能力契约与 ComfyUI / sdcli 供应商
   Shoyee.Voice*           语音合成/转写契约与供应商
   Shoyee.Notify*          纯通知推送（系统通知 / ServerChan / 邮件）
   Shoyee.Gateway          UDS JSON-RPC 网关（长度前缀帧、事件订阅、鉴权）
@@ -46,7 +46,7 @@ templates/workspace/      可复制的工作区模板（人设、守则、配置
 
 ## 构建
 
-需要 .NET 10 SDK（`net10.0`）。
+需要 .NET 11 SDK（`net11.0`）。
 
 ```bash
 dotnet build

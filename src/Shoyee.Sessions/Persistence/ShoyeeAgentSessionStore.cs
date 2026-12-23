@@ -60,6 +60,17 @@ public sealed class ShoyeeAgentSessionStore : AgentSessionStore
             .ConfigureAwait(false);
     }
 
+    /// <inheritdoc />
+    public override async ValueTask DeleteSessionAsync(
+        AIAgent agent,
+        AgentSessionStoreKey key,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+        ArgumentNullException.ThrowIfNull(key);
+        await _repository.DeleteAsync(StorageKey(key), cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// 存储键 = <c>sessionId</c>，有分区时追加 <c>|k=v&amp;k=v</c>（按名字序数排序）。
     /// 分区属于会话身份的一部分，不能只按 SessionId 存，否则同 id 的不同维度会互相覆盖。

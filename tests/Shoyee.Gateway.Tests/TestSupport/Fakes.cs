@@ -523,6 +523,80 @@ internal sealed class FakeCronScheduler : ICronScheduler
     }
 }
 
+/// <summary>看板假实现：返回固定快照，记录请求。</summary>
+internal sealed class FakeBoardService : IBoardService
+{
+    public List<BoardGetRequest> Requests { get; } = [];
+
+    public BoardSnapshotDto Snapshot { get; set; } = new(
+        null,
+        null,
+        1,
+        [
+            new BoardColumnDto(
+                "Pending",
+                1,
+                [
+                    new BoardTaskDto(
+                        "t1",
+                        "示例任务",
+                        "描述",
+                        "Pending",
+                        null,
+                        DateTimeOffset.UnixEpoch,
+                        null,
+                        null,
+                        "demo",
+                        "user",
+                        "2026-01-01",
+                        null,
+                        null,
+                        null,
+                        [],
+                        "Normal",
+                        null,
+                        null),
+                ]),
+        ]);
+
+    public BoardTaskDetailDto Detail { get; set; } = new(
+        new BoardTaskDto(
+            "t1", "示例任务", "描述", "Pending", null, DateTimeOffset.UnixEpoch, null, null,
+            "demo", "user", "2026-01-01", null, null, null, [], "Normal", null, null),
+        []);
+
+    public Task<BoardSnapshotDto> GetBoardAsync(
+        BoardGetRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        Requests.Add(request);
+        return Task.FromResult(Snapshot);
+    }
+
+    public Task<BoardTaskDetailDto> GetTaskAsync(
+        string taskId,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(Detail);
+
+    public BoardMetaDto Meta { get; set; } = new(
+        [new BoardEmployeeDto("yueyue", "苏玥", "前端", "Idle")],
+        [new BoardProjectDto("demo", "示例项目", "Active")]);
+
+    public Task<BoardMetaDto> GetMetaAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(Meta);
+
+    public List<BoardListRequest> TaskRequests { get; } = [];
+
+    public Task<BoardListResult> GetTasksAsync(
+        BoardListRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        TaskRequests.Add(request);
+        var items = Snapshot.Columns.SelectMany(column => column.Items).ToArray();
+        return Task.FromResult(new BoardListResult(items.Length, items));
+    }
+}
+
 /// <summary>只记录调用次数的配置读写假实现。</summary>
 internal sealed class FakeConfigReloader : IConfigReloader
 {

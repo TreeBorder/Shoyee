@@ -73,6 +73,10 @@ public partial class RoleplayViewModel : ConversationLayoutViewModel
     /// <summary>装配一个空的角色页（真实内容在连上 daemon 后拉取）。</summary>
     public RoleplayViewModel()
     {
+        // 角色模式默认只看对话：工具与思考都收起（工作模式默认相反，两边开关各自独立）。
+        ShowToolCalls = false;
+        ShowReasoning = false;
+
         PortraitBitmap = PortraitResources.Resolve(null);
         _laneNames[LaneIds.DesktopRoleplay] = "桌面";
         Lanes.Add(new LaneItem
@@ -126,6 +130,11 @@ public partial class RoleplayViewModel : ConversationLayoutViewModel
     public void ReplaceContent(RoleplayContent content)
     {
         _loadCts?.Cancel();
+        foreach (var row in _laneRows.Values.SelectMany(static lane => lane))
+        {
+            row.Item.ReleaseResources();
+        }
+
         _laneRows.Clear();
         _liveRows.Clear();
         _liveTools.Clear();

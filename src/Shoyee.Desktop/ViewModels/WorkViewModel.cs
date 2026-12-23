@@ -25,8 +25,12 @@ public partial class WorkViewModel : ConversationLayoutViewModel
 
     private SessionTimeFilter _filter = SessionTimeFilter.All;
 
-    /// <summary>新对话草稿态：还没落库，发第一条消息时才建会话。</summary>
-    private bool _isDraft;
+    /// <summary>
+    /// 新对话草稿态：还没落库，发第一条消息时才建会话。
+    /// 启动时默认就是草稿——不自动选中任何历史会话，避免把最后活跃的 Mattermost / 微信
+    /// 会话当成桌面会话继续聊；用户点列表才进入真实会话。
+    /// </summary>
+    private bool _isDraft = true;
 
     /// <summary>下次选中这个会话时跳过一次历史拉取（刚建的会话，消息已先插进来了）。</summary>
     private string? _skipLoadSessionId;
@@ -46,6 +50,28 @@ public partial class WorkViewModel : ConversationLayoutViewModel
     private ChatMessageItem? _streamingThinking;
     private bool _isTurnRunning;
     private readonly Dictionary<string, ChatMessageItem> _liveTools = new(StringComparer.Ordinal);
+
+    /// <summary>会话列表每页条数（服务端上限 200；超过一页用左栏「加载更多」继续取）。</summary>
+    private const int SessionPageSize = 50;
+
+    /// <summary>下一页游标（null = 已经没有更多）。</summary>
+    private string? _nextSessionsCursor;
+
+    private bool _loadingMoreSessions;
+
+    /// <summary>历史每页条数（服务端上限 200；100 条足以覆盖一屏多的滚动，首屏更快）。</summary>
+    private const int MessagePageSize = 100;
+
+    /// <summary>聊天区最多保留的消息行数；超出的最旧行丢掉，需要时再用「加载更早」取回。</summary>
+    private const int MaxLoadedMessages = 400;
+
+    /// <summary>当前已加载窗口的会话 id（用来识别「同会话刷新」、避免整表重建）。</summary>
+    private string? _loadedSessionId;
+
+    /// <summary>窗口顶部还有没有更早的历史（决定是否允许上翻加载）。</summary>
+    private bool _hasOlderMessages;
+
+    private bool _loadingOlderMessages;
 
     /// <summary>流式增量合并队列的锁（读取线程写，UI 线程取）。</summary>
     private readonly object _streamLock = new();
@@ -133,9 +159,13 @@ public partial class WorkViewModel : ConversationLayoutViewModel
         var selectedId = SelectedSession?.Id;
         try
         {
-            var summaries = await gateway.ListSessionsAsync(cancellationToken).ConfigureAwait(true);
-            var items = summaries.Select(DaemonProjection.ToSessionItem).ToList();
+            var page = await gateway
+                .ListSessionsAsync(cursor: null, limit: SessionPageSize, cancellationToken)
+                .ConfigureAwait(true);
+            var items = page.Items.Select(DaemonProjection.ToSessionItem).ToList();
             ReplaceSessions(items);
+            _nextSessionsCursor = page.NextCursor;
+            HasMoreSessions = _nextSessionsCursor is not null;
 
             if (!string.IsNullOrWhiteSpace(selectedId))
             {
@@ -155,10 +185,61 @@ public partial class WorkViewModel : ConversationLayoutViewModel
         }
     }
 
+    /// <summary>继续拉下一页会话，追加到列表尾部（已存在的 id 跳过）。</summary>
+    [RelayCommand]
+    private async Task LoadMoreSessionsAsync()
+    {
+        if (_loadingMoreSessions
+            || _nextSessionsCursor is null
+            || _gateway is not { IsConnected: true } gateway)
+        {
+            return;
+        }
+
+        _loadingMoreSessions = true;
+        try
+        {
+            var page = await gateway
+                .ListSessionsAsync(cursor: _nextSessionsCursor, limit: SessionPageSize)
+                .ConfigureAwait(true);
+            if (!ReferenceEquals(_gateway, gateway))
+            {
+                return;
+            }
+
+            var known = Sessions.Select(static session => session.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var summary in page.Items)
+            {
+                var item = DaemonProjection.ToSessionItem(summary);
+                if (known.Add(item.Id))
+                {
+                    Sessions.Add(item);
+                }
+            }
+
+            _nextSessionsCursor = page.NextCursor;
+            HasMoreSessions = _nextSessionsCursor is not null;
+            ApplyFilter();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is DaemonUnavailableException or RpcClientException)
+        {
+            AddSystemRow($"加载更多会话失败：{Describe(ex)}");
+        }
+        finally
+        {
+            _loadingMoreSessions = false;
+        }
+    }
+
     /// <summary>导入后替换整个会话列表。</summary>
     /// <param name="sessions">按最后活跃时间排好的会话。</param>
     public void ReplaceSessions(IReadOnlyList<SessionItem> sessions)
     {
+        _nextSessionsCursor = null;
+        HasMoreSessions = false;
         Sessions.Clear();
         foreach (var session in sessions)
         {
@@ -182,6 +263,10 @@ public partial class WorkViewModel : ConversationLayoutViewModel
 
     /// <summary>全部会话（筛选前）。</summary>
     public ObservableCollection<SessionItem> Sessions { get; } = [];
+
+    /// <summary>列表还有下一页（左栏显示「加载更多」）。</summary>
+    [ObservableProperty]
+    public partial bool HasMoreSessions { get; set; }
 
     /// <summary>当前筛选结果（左侧列表绑定这个）。</summary>
     public ObservableCollection<SessionItem> VisibleSessions { get; } = [];
@@ -228,6 +313,14 @@ public partial class WorkViewModel : ConversationLayoutViewModel
     public string HeaderSubtitle => SelectedSession is null
         ? (_isDraft ? "发一条消息就会创建会话" : "从左侧选一个会话")
         : $"{SelectedSession.Source} · 最后活跃 {SelectedSession.Time} · {SelectedSession.MessageCount} 条消息";
+
+    /// <summary>当前是否在继续一条外部渠道（Mattermost / 微信）的会话。</summary>
+    public bool HasExternalChannel => SelectedSession is { IsExternal: true };
+
+    /// <summary>外部渠道会话的提示：消息会写进同一段历史，但不会自动回帖到该渠道。</summary>
+    public string ExternalChannelNote => SelectedSession is { IsExternal: true } session
+        ? $"继续 {session.Source} 会话 · 不会自动回帖到该渠道"
+        : "";
 
     /// <summary>右键菜单的置顶项文字（随选中项状态变）。</summary>
     public string PinMenuHeader => SelectedSession?.IsPinned == true ? "取消置顶" : "置顶";
@@ -399,6 +492,9 @@ public partial class WorkViewModel : ConversationLayoutViewModel
 
     /// <summary>是否选中了会话。</summary>
     public bool HasSelection => SelectedSession is not null;
+
+    /// <summary>窗口顶部是否还有更早的历史可加载（聊天区滚到顶部时触发）。</summary>
+    public bool HasOlderMessages => _hasOlderMessages;
 
     /// <summary>当前筛选的显示名。</summary>
     public string SessionFilterLabel => _filter switch
@@ -675,11 +771,9 @@ public partial class WorkViewModel : ConversationLayoutViewModel
         {
             ApplyContext(context);
         }
-        else if (_contextUsage is not null)
-        {
-            _contextUsage = null;
-        }
 
+        // context 为 null 时保留上一次 provider usage：发送新消息 / 流式输出期间
+        // 不能用「已载入 400 条消息的估算」把 300k 的真实上下文打回 17k。
         var breakdown = TokenEstimator.Breakdown(Messages);
         var estimated = breakdown.Total;
         var total = _contextUsage?.Tokens ?? estimated;
@@ -804,12 +898,24 @@ public partial class WorkViewModel : ConversationLayoutViewModel
             _isDraft = false;
         }
 
-        Messages.Clear();
-        if (value is not null)
+        // 会话列表刷新会重建 SessionItem（不带 Messages）；同一个会话不要因此清空重拉，
+        // 否则每次 session.* 事件都整表重建，长会话会越来越卡。
+        var keepLoaded = value is not null
+            && !string.IsNullOrEmpty(value.Id)
+            && string.Equals(value.Id, _loadedSessionId, StringComparison.Ordinal)
+            && Messages.Count > 0;
+
+        if (!keepLoaded)
         {
-            foreach (var message in value.Messages)
+            _loadedSessionId = null;
+            _hasOlderMessages = false;
+            Messages.Clear();
+            if (value is not null)
             {
-                Messages.Add(message);
+                foreach (var message in value.Messages)
+                {
+                    Messages.Add(message);
+                }
             }
         }
 
@@ -825,11 +931,14 @@ public partial class WorkViewModel : ConversationLayoutViewModel
         UpdateCacheUsage();
         OnPropertyChanged(nameof(HeaderTitle));
         OnPropertyChanged(nameof(HeaderSubtitle));
+        OnPropertyChanged(nameof(HasExternalChannel));
+        OnPropertyChanged(nameof(ExternalChannelNote));
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(PinMenuHeader));
         OnPropertyChanged(nameof(FavoriteMenuHeader));
+        OnPropertyChanged(nameof(HasOlderMessages));
 
-        if (value is { IsLive: true })
+        if (value is { IsLive: true } && !keepLoaded)
         {
             // 刚建的会话是空的，但这一轮的用户消息已经先插进来了；
             // 这次拉取回来会把 Messages 清空，所以只跳过这一次。
@@ -858,13 +967,14 @@ public partial class WorkViewModel : ConversationLayoutViewModel
 
         try
         {
-            var result = await gateway.GetMessagesAsync(session.Id, cts.Token).ConfigureAwait(true);
+            var result = await gateway.GetMessagesAsync(session.Id, beforeId: null, MessagePageSize, cts.Token)
+                .ConfigureAwait(true);
             if (cts.IsCancellationRequested || SelectedSession?.Id != session.Id)
             {
                 return;
             }
 
-            Messages.Clear();
+            ReleaseMessages();
             foreach (var item in DaemonProjection.ToChatItems(result.Items))
             {
                 PrepareMessage(item);
@@ -874,6 +984,10 @@ public partial class WorkViewModel : ConversationLayoutViewModel
                     _ = item.LoadImageAsync();
                 }
             }
+
+            _loadedSessionId = session.Id;
+            _hasOlderMessages = result.HasMore;
+            OnPropertyChanged(nameof(HasOlderMessages));
 
             ApplyMessageFilter();
             UpdateContextUsage(result.Context);
@@ -903,6 +1017,110 @@ public partial class WorkViewModel : ConversationLayoutViewModel
 
             cts.Dispose();
         }
+    }
+
+    /// <summary>
+    /// 向上翻页：取当前窗口第一条消息之前的一页，插到列表头部。
+    /// 历史只有这一条入口——初次只载入最新 200 条，更早的按需取。
+    /// </summary>
+    public async Task LoadOlderMessagesAsync()
+    {
+        if (_loadingOlderMessages
+            || !_hasOlderMessages
+            || SelectedSession is not { IsLive: true } session
+            || _gateway is not { IsConnected: true } gateway)
+        {
+            return;
+        }
+
+        var firstId = Messages.FirstOrDefault(static item => item.MessageId > 0)?.MessageId;
+        if (firstId is null)
+        {
+            return;
+        }
+
+        _loadingOlderMessages = true;
+        try
+        {
+            var result = await gateway
+                .GetMessagesAsync(session.Id, beforeId: firstId, MessagePageSize)
+                .ConfigureAwait(true);
+            if (SelectedSession?.Id != session.Id)
+            {
+                return;
+            }
+
+            var older = DaemonProjection.ToChatItems(result.Items);
+            for (var i = older.Count - 1; i >= 0; i--)
+            {
+                var item = older[i];
+                PrepareMessage(item);
+                Messages.Insert(0, item);
+                if (item.IsImage)
+                {
+                    _ = item.LoadImageAsync();
+                }
+            }
+
+            _hasOlderMessages = result.HasMore;
+            OnPropertyChanged(nameof(HasOlderMessages));
+            ApplyMessageFilter();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is DaemonUnavailableException or RpcClientException)
+        {
+            if (SelectedSession?.Id == session.Id)
+            {
+                AddSystemRow($"更早的历史载入失败：{Describe(ex)}");
+            }
+        }
+        finally
+        {
+            _loadingOlderMessages = false;
+        }
+    }
+
+    /// <summary>「加载更早」按钮：按页向前取一页。</summary>
+    [RelayCommand]
+    private async Task LoadOlderAsync() => await LoadOlderMessagesAsync();
+
+    /// <summary>
+    /// 只保留最近 <see cref="MaxLoadedMessages"/> 行；超出的最旧行丢掉，需要时再向上翻页取回。
+    /// 长会话开一整天时，避免聊天区内存只涨不落。
+    /// </summary>
+    private void TrimLoadedWindow()
+    {
+        if (SelectedSession is not { IsLive: true } || _loadingOlderMessages)
+        {
+            return;
+        }
+
+        var excess = Messages.Count - MaxLoadedMessages;
+        if (excess <= 0)
+        {
+            return;
+        }
+
+        // 一次最多丢一页，避免频繁增删造成滚动抖动
+        var drop = Math.Min(excess, MessagePageSize);
+        for (var i = 0; i < drop && Messages.Count > 0; i++)
+        {
+            var first = Messages[0];
+            if (ReferenceEquals(first, _streamingAssistant) || ReferenceEquals(first, _streamingThinking))
+            {
+                break;
+            }
+
+            RemoveLiveToolReference(first);
+            first.ReleaseResources();
+            Messages.RemoveAt(0);
+        }
+
+        _hasOlderMessages = true;
+        OnPropertyChanged(nameof(HasOlderMessages));
+        ApplyMessageFilter();
     }
 
     /// <summary>RPC 事件在读取线程上来，统一切回 UI 线程再动集合。</summary>
@@ -1023,6 +1241,7 @@ public partial class WorkViewModel : ConversationLayoutViewModel
                 };
                 Messages.Add(_streamingThinking);
                 ApplyMessageFilter();
+                TrimLoadedWindow();
             }
 
             _streamingThinking.Append(text);
@@ -1055,7 +1274,7 @@ public partial class WorkViewModel : ConversationLayoutViewModel
     {
         // 本轮事件已经到达：历史请求即使晚回也不能再把聊天区清空重画。
         if (name is RpcEvents.TurnStarted or RpcEvents.TurnDelta or RpcEvents.TurnThinking
-            or RpcEvents.TurnTool or RpcEvents.TurnCompleted or RpcEvents.TurnFailed)
+            or RpcEvents.TurnTool or RpcEvents.TurnContext or RpcEvents.TurnCompleted or RpcEvents.TurnFailed)
         {
             _loadCts?.Cancel();
         }
@@ -1108,6 +1327,17 @@ public partial class WorkViewModel : ConversationLayoutViewModel
                 }
 
                 ApplyToolEvent(e);
+                return;
+            }
+
+            case RpcEvents.TurnContext:
+            {
+                var e = payload.Deserialize<TurnContextEvent>(JsonWire.Options);
+                if (e?.Context is { } context && IsCurrentSession(e.SessionId))
+                {
+                    UpdateContextUsage(context);
+                }
+
                 return;
             }
 
@@ -1249,11 +1479,12 @@ public partial class WorkViewModel : ConversationLayoutViewModel
                 Text = e.Summary ?? "",
                 ToolName = e.ToolName,
                 ToolCallId = e.CallId,
-                Detail = e.Arguments ?? "",
+                Detail = ConversationText.ClampToolDetail(e.Arguments),
                 Time = DateTimeOffset.Now.ToString("HH:mm"),
             };
             Messages.Add(item);
             ApplyMessageFilter();
+            TrimLoadedWindow();
             if (!string.IsNullOrWhiteSpace(e.CallId))
             {
                 _liveTools[e.CallId] = item;
@@ -1265,7 +1496,7 @@ public partial class WorkViewModel : ConversationLayoutViewModel
         row ??= Messages.LastOrDefault(message => message.IsTool);
         if (row is not null && e.Result is { Length: > 0 })
         {
-            row.Result = e.Result;
+            row.Result = ConversationText.ClampToolResult(e.Result);
         }
     }
 
@@ -1307,6 +1538,7 @@ public partial class WorkViewModel : ConversationLayoutViewModel
         PrepareMessage(_streamingAssistant);
         Messages.Add(_streamingAssistant);
         ApplyMessageFilter();
+        TrimLoadedWindow();
         return _streamingAssistant;
     }
 
@@ -1361,6 +1593,7 @@ public partial class WorkViewModel : ConversationLayoutViewModel
             IsWideBubble = IsWideBubbles,
         });
         ApplyMessageFilter();
+        TrimLoadedWindow();
         UpdateContextUsage();
     }
 
@@ -1373,6 +1606,46 @@ public partial class WorkViewModel : ConversationLayoutViewModel
             Time = DateTimeOffset.Now.ToString("HH:mm"),
         });
         ApplyMessageFilter();
+        TrimLoadedWindow();
+    }
+
+    /// <summary>清空当前会话消息前，先停掉流式状态并释放图片资源。</summary>
+    private void ReleaseMessages()
+    {
+        ResetTurnState();
+        foreach (var message in Messages)
+        {
+            message.ReleaseResources();
+        }
+
+        Messages.Clear();
+    }
+
+    private void RemoveLiveToolReference(ChatMessageItem item)
+    {
+        if (_liveTools.Count == 0)
+        {
+            return;
+        }
+
+        List<string>? keys = null;
+        foreach (var (callId, row) in _liveTools)
+        {
+            if (ReferenceEquals(row, item))
+            {
+                (keys ??= []).Add(callId);
+            }
+        }
+
+        if (keys is null)
+        {
+            return;
+        }
+
+        foreach (var key in keys)
+        {
+            _liveTools.Remove(key);
+        }
     }
 
     private void ResetTurnState()
